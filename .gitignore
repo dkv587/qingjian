@@ -8,3 +8,8 @@
 .playwright-mcp/
 __pycache__/
 .vscode/
+*.p12
+*.jks
+*.keystore
+storepass
+key.properties

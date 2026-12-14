@@ -58,6 +58,20 @@ adb logcat -s qingjian        # Rust 侧日志
 
 Rust 侧在本机就能测：`cargo test -p qingjian-android`。
 
+### dkv587 独立签名版
+
+从仓库根目录运行 `apps/android/scripts/release.sh`。首次构建还需 Python 3、Android Build Tools 36.0.0 和网络连接。
+脚本按锁文件准备词库和模型，运行 Release 单元测试与构建，核对证书、包名、版本、名称、架构、调试标记及对齐。
+成功后输出 `target/android/release/青简输入法.apk` 和同名的 `.sha256` 文件。调试包在上一级目录。
+
+包名固定为 `io.github.dkv587.qingjian`。发布新版本时递增脚本里的 `version`，次版本号和修订号均在 0 到 99 之间。
+本地脚本不打标签、不上传 APK，普通 `assembleRelease` 仍按上游配置构建。
+
+默认从 `~/.android/qingjian-dkv587/qingjian-release.p12` 读取密钥库，从 macOS 钥匙串读取服务
+`io.github.dkv587.qingjian.release` 下账号 `qingjian` 的密码。迁移机器时恢复原密钥库和密码，也可通过
+`QINGJIAN_ANDROID_KEYSTORE`（绝对路径）与 `QINGJIAN_ANDROID_KEYSTORE_PASSWORD` 指定，别名为 `qingjian`。
+密钥库和密码应分别备份在仓库外。签名不一致时脚本会停止，先核对备份，不能用新密钥覆盖安装。
+
 ## 约定
 
 - JNI 句柄只在主线程用；每个出口拦 panic，出事返回 null，壳当空帧处理。

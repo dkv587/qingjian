@@ -19,11 +19,12 @@ require(androidAbis.isNotEmpty() && androidAbis.all { it in setOf("arm64-v8a", "
 val appVersion = rootDir.resolve("core/Cargo.toml").readLines()
     .first { it.startsWith("version = ") }
     .substringAfter('"').substringBefore('"')
-val appVersionCode = appVersion.substringBefore('-').split('.').map(String::toInt)
+fun androidVersionCode(version: String) = version.substringBefore('-').split('.').map(String::toInt)
     .let { (major, minor, patch) -> major * 10000 + minor * 100 + patch }
 
 // 发版 CI 从 Secrets 注入，见 docs/notes/release.md
 val releaseKeystore = System.getenv("QINGJIAN_ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
+val forkVersion = providers.gradleProperty("forkRelease").orNull
 
 android {
     namespace = "app.qingjian.inputmethod"
@@ -34,7 +35,7 @@ android {
         applicationId = "app.qingjian.inputmethod"
         minSdk = 26
         targetSdk = 36
-        versionCode = appVersionCode
+        versionCode = androidVersionCode(appVersion)
         versionName = appVersion
         ndk { abiFilters += androidAbis }
     }
@@ -78,6 +79,20 @@ android {
         assets.srcDir(bundledAssets)
     }
     if (project.hasProperty("sideBySide")) sourceSets["debug"].res.srcDir("src/sideBySide/res")
+    if (forkVersion != null) sourceSets["release"].res.srcDir("src/sideBySide/res")
+}
+
+// 本地独立发版沿用首次签名包的包名，普通构建与上游 CI 保持原样。
+if (forkVersion != null) {
+    require(releaseKeystore != null) { "Missing release keystore" }
+    require(forkVersion.matches(Regex("""[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}""")))
+    androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+        variant.applicationId.set("io.github.dkv587.qingjian")
+        variant.outputs.forEach {
+            it.versionName.set(forkVersion)
+            it.versionCode.set(androidVersionCode(forkVersion))
+        }
+    }
 }
 
 if (project.hasProperty("sideBySide")) {
