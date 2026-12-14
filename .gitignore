@@ -1,15 +1,44 @@
-/target
-**/*.rs.bk
-.DS_Store
+# Rust 构建产物。只忽略根目录的生成数据，保留各 crate 的内置数据。
+target/
+*.rs.bk
+/data/
+
+# 安装包、签名附属文件和本地模拟器
 *.app
+*.apk
+*.apk.sha256
+*.apk.tmp
+*.aab
+*.aab.sha256
+*.apks
+*.idsig
+*.avd/
+
+# 本机配置与签名材料
 .env
-/logs
-/data
-.playwright-mcp/
-__pycache__/
-.vscode/
+.env.*
+!.env.example
+!.env.*.example
 *.p12
 *.jks
 *.keystore
 storepass
 key.properties
+
+# 日志、测试与脚本缓存
+/logs/
+*.log
+*.hprof
+.playwright-mcp/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# 系统和编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.iml

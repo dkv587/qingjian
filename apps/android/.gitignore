@@ -1,6 +1,10 @@
+# Gradle 和 Kotlin 本地状态
 .gradle/
-build/
-local.properties
-*.iml
-.idea/
 .kotlin/
+local.properties
+
+# 只在 Android 工程内忽略 build，仓库内有同名的 Rust 源码目录。
+build/
+.cxx/
+.externalNativeBuild/
+captures/
