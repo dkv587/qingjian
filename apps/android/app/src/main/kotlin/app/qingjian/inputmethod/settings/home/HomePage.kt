@@ -41,6 +41,8 @@ import app.qingjian.inputmethod.settings.widget.Screen
 import app.qingjian.inputmethod.settings.widget.SearchBox
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
 import app.qingjian.inputmethod.settings.widget.Sheet
+import app.qingjian.inputmethod.update.AppUpdates
+import app.qingjian.inputmethod.update.UpdateRelease
 import app.qingjian.inputmethod.voice.VoiceConfig
 import java.io.File
 import java.util.Locale
@@ -58,6 +60,11 @@ class HomePage(
     private val colors get() = ui.colors
 
     private var query = ""
+    private var updateLabel: TextView? = null
+
+    fun updateVersion() {
+        updateLabel?.text = AppUpdates.release?.let { activity.getString(R.string.update_new, it.version) }.orEmpty()
+    }
 
     /** 搜索框换页重建时原样挪回来，不丢已经打的字。 */
     private val search by lazy {
@@ -104,6 +111,8 @@ class HomePage(
     private fun fillBody() {
         val body = body ?: return
         layoutLabels.clear()
+        updateLabel = if (UpdateRelease.enabled) ui.text("", 14f, colors.brand) else null
+        updateVersion()
         body.removeAllViews()
         if (query.isBlank()) sections().forEach(body::addView) else body.addView(results())
     }
@@ -208,7 +217,7 @@ class HomePage(
                 null,
                 listOf(
                     ui.entry(Icon.SETTINGS, R.string.page_advanced, null, colors.tileMuted) { open(AdvancedActivity::class.java) },
-                    ui.entry(Icon.INFO, R.string.page_about, null, colors.tileMuted) { open(AboutActivity::class.java) },
+                    ui.entryWithValue(Icon.INFO, activity.getString(R.string.page_about), updateLabel, colors.tileMuted) { open(AboutActivity::class.java) },
                 ),
             ),
         )

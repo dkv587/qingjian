@@ -62,7 +62,7 @@ Rust 侧在本机就能测：`cargo test -p qingjian-android`。
 
 从仓库根目录运行 `apps/android/scripts/release.sh`。首次构建还需 Python 3、Android Build Tools 36.0.0 和网络连接。
 脚本按锁文件准备词库和模型，运行 Release 单元测试与构建，核对证书、包名、版本、名称、架构、调试标记及对齐。
-成功后输出 `target/android/release/青简输入法.apk` 和同名的 `.sha256` 文件。调试包在上一级目录。
+成功后输出 `target/android/release/青简输入法.apk`、同名的 `.sha256` 文件以及 `android-update.json` 和 `android-update.json.sig`。调试包在上一级目录。
 
 包名固定为 `io.github.dkv587.qingjian`。发布新版本时递增脚本里的 `version`，次版本号和修订号均在 0 到 99 之间。
 本地脚本不打标签、不上传 APK，普通 `assembleRelease` 仍按上游配置构建。
@@ -71,6 +71,12 @@ Rust 侧在本机就能测：`cargo test -p qingjian-android`。
 `io.github.dkv587.qingjian.release` 下账号 `qingjian` 的密码。迁移机器时恢复原密钥库和密码，也可通过
 `QINGJIAN_ANDROID_KEYSTORE`（绝对路径）与 `QINGJIAN_ANDROID_KEYSTORE_PASSWORD` 指定，别名为 `qingjian`。
 密钥库和密码应分别备份在仓库外。签名不一致时脚本会停止，先核对备份，不能用新密钥覆盖安装。
+
+从 0.4.7 起还要恢复独立的清单签名私钥 `~/.android/qingjian-dkv587/update-ed25519.pem`，使用与密钥库相同的密码解密。对应的公钥 `scripts/update-public.pem` 随代码管理。签名使用 OpenSSL 3，默认路径为 `/opt/homebrew/opt/openssl@3/bin/openssl`，也可设置 `OPENSSL`。更换公钥前须安排旧版本的信任过渡。
+
+1. 修改 `scripts/release.sh` 的版本号和 `scripts/update-notes.txt`。在仓库根目录运行 `apps/android/scripts/release.sh` 本地构建，运行 `apps/android/scripts/publish.sh` 仅校验本地清单、签名、更新说明及 APK。
+2. 需要公开发布时，先将对应提交推送到独立仓库的 main。显式运行 `apps/android/scripts/publish.sh --publish` 才会使用 GitHub CLI 创建并公开 Release。该操作对所有人可见。脚本检查提交并重建正式包，创建 `fork-android-v<版本>` 草稿，上传后发布为 Latest，再从公开地址下载校验。出现中断先检查草稿或已发版本。
+3. 手机通过独立仓库 Latest 的固定名称获取清单。不要把其他产品的发布设为这个仓库的 Latest。发布附件使用 ASCII 文件名 `qingjian-<版本>-arm64.apk`，本地交付和应用内缓存仍叫「青简输入法.apk」。
 
 ## 约定
 

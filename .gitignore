@@ -22,6 +22,7 @@ target/
 *.p12
 *.jks
 *.keystore
+update-ed25519.pem
 storepass
 key.properties
 

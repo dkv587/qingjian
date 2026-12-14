@@ -80,6 +80,7 @@ android {
     }
     if (project.hasProperty("sideBySide")) sourceSets["debug"].res.srcDir("src/sideBySide/res")
     if (forkVersion != null) sourceSets["release"].res.srcDir("src/sideBySide/res")
+    if (forkVersion != null) sourceSets["release"].manifest.srcFile("src/fork/AndroidManifest.xml")
 }
 
 // 本地独立发版沿用首次签名包的包名，普通构建与上游 CI 保持原样。
@@ -158,5 +159,6 @@ tasks.named("preBuild") {
 
 dependencies {
     implementation("androidx.autofill:autofill:1.3.0")
+    implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")
 }

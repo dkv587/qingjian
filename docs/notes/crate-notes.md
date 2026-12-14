@@ -514,6 +514,10 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 - 霓虹灯：Windows 是每台显示器四条贴边的分层窗口（`system/neon/`，`--neon ok|fail` 可单独看效果），Android 是键盘内的 `NeonEdgeView`，要加在 `InputPanel` 的布局里：在输入法视图外再包一层，键盘会贴到屏幕顶上。节奏和颜色两边要一起改。
 - 真机对测用 `cargo run -p qingjian-clipboard-sync --example peer`，内容只在内存，不碰系统剪贴板。
 
+## apps/android 独立版更新验签
+
+`apps/android/core/src/jni/update.rs` 用 `ring` 验证独立版的 Ed25519 签名，公钥来自 `apps/android/scripts/update-public.pem`。清单上限 16 KiB，分离签名是 64 字节原始数据。详见[独立版在线更新](android.md#独立版在线更新)。
+
 ## apps/android 工具栏
 
 工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。上屏联想按主题和字号保留原拼音行高度，详见[候选条](android.md#候选条)。

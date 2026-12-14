@@ -3,6 +3,7 @@ package app.qingjian.inputmethod.settings.home
 import android.app.Activity
 import android.content.Context
 import app.qingjian.inputmethod.R
+import app.qingjian.inputmethod.update.UpdateRelease
 import app.qingjian.inputmethod.settings.page.AboutActivity
 import app.qingjian.inputmethod.settings.page.AdvancedActivity
 import app.qingjian.inputmethod.settings.page.AppearanceActivity
@@ -126,7 +127,11 @@ object SearchIndex {
             AboutActivity::class.java, R.string.page_about,
             R.string.about_local_title to R.string.about_local_note,
             R.string.about_license_title to R.string.about_license_note,
-        )
+        ) + if (UpdateRelease.enabled) page(
+            AboutActivity::class.java, R.string.page_about,
+            R.string.update_check to null,
+            R.string.update_automatic to R.string.update_automatic_note,
+        ) else emptyList()
     }
 
     /** 不分大小写；标题命中的在前（按索引顺序），其余是说明命中的，地方后面接说明里命中的那一段。 */

@@ -6,6 +6,9 @@ internal object Native {
         System.loadLibrary("qingjian_android")
     }
 
+    /** 只接受独立版签发的清单原文和 64 字节 Ed25519 签名。 */
+    external fun verifyUpdate(index: ByteArray, signature: ByteArray): Boolean
+
     /** 日志接到 logcat 并写进 [logDir]，见 [AppLog]。 */
     external fun initLogging(logDir: String)
 

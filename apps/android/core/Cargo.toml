@@ -12,6 +12,8 @@ name = "qingjian_android"
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
+base64.workspace = true
+ring = "0.17.14"
 jiff.workspace = true
 jni = "0.21"
 qingjian-clipboard-sync.workspace = true

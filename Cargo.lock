@@ -4034,6 +4034,7 @@ name = "qingjian-android"
 version = "0.4.2-dev"
 dependencies = [
  "bamboo-slip-i18n",
+ "base64 0.23.1",
  "jiff",
  "jni 0.21.1",
  "qingjian-clipboard-sync",
@@ -4047,6 +4048,7 @@ dependencies = [
  "qingjian-render",
  "qingjian-translate",
  "qingjian-voice",
+ "ring",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

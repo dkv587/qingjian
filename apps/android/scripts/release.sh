@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 root="$PWD"
-version=0.4.6
+version=0.4.7
 fingerprint=92af3a9b3e5776103aa739c6edca99399a49854577e075c226a09c747acb1622
 
 fail() { echo "$*" >&2; exit 1; }
@@ -39,7 +39,9 @@ cert="$(keytool -exportcert -keystore "$QINGJIAN_ANDROID_KEYSTORE" -alias qingji
 
 cd apps/android
 ./gradlew --no-daemon -PforkRelease="$version" -PandroidAbis=arm64-v8a testReleaseUnitTest assembleRelease
-unset QINGJIAN_ANDROID_KEYSTORE_PASSWORD QINGJIAN_ANDROID_KEY_PASSWORD
+unset QINGJIAN_ANDROID_KEY_PASSWORD
+pass="$QINGJIAN_ANDROID_KEYSTORE_PASSWORD"
+unset QINGJIAN_ANDROID_KEYSTORE_PASSWORD
 apk=app/build/outputs/apk/release/app-release.apk
 signers="$("$bt/apksigner" verify --print-certs "$apk")"
 grep -Fxq "Signer #1 certificate SHA-256 digest: $fingerprint" <<< "$signers" || fail "APK 签名校验失败"
@@ -47,14 +49,21 @@ grep -Fxq "Signer #1 certificate SHA-256 digest: $fingerprint" <<< "$signers" ||
 info="$("$bt/aapt" dump badging "$apk")"
 grep -Fq "package: name='io.github.dkv587.qingjian' " <<< "$info" || fail "包名错误"
 grep -Fq "versionName='$version'" <<< "$info" || fail "版本号错误"
+IFS=. read -r major minor patch <<< "$version"
+grep -Fq "versionCode='$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))'" <<< "$info" || fail "版本码错误"
+grep -Fxq "sdkVersion:'26'" <<< "$info" || fail "最低系统版本错误"
+grep -Fq "android.permission.REQUEST_INSTALL_PACKAGES" <<< "$info" || fail "独立版缺少安装请求权限"
 grep -Fxq "application-label:'青简输入法'" <<< "$info" || fail "应用名称错误"
 grep -Fxq "native-code: 'arm64-v8a'" <<< "$info" || fail "ABI 错误"
 if grep -q '^application-debuggable' <<< "$info"; then fail "不能发布可调试的包"; fi
 
 out="$root/target/android/release"
 mkdir -p "$out"
-cp "$apk" "$out/青简输入法.apk.tmp"
-cd "$out"
-mv 青简输入法.apk.tmp 青简输入法.apk
-shasum -a 256 青简输入法.apk > 青简输入法.apk.sha256
+stage="$(mktemp -d "$out/.stage.XXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+cp "$apk" "$stage/青简输入法.apk"
+(cd "$stage" && shasum -a 256 青简输入法.apk > 青简输入法.apk.sha256)
+printf '%s\n' "$pass" | python3 "$root/apps/android/scripts/update_index.py" sign "$stage" "$version"
+unset pass
+mv "$stage/"* "$out/"
 echo "已生成 $version  $out/青简输入法.apk"
