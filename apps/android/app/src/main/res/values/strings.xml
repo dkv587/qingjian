@@ -141,7 +141,7 @@
     <string name="height_title">键盘高度</string>
     <string name="height_note">也可以点工具栏的 ↕ 直接拖</string>
     <string name="fullscreen_title">全面屏适配</string>
-    <string name="fullscreen_note">手势条那一截不留白，两个角各放一个键</string>
+    <string name="fullscreen_note">在系统导航栏上方的左右两侧放置快捷键</string>
     <string name="bottom_left">左下角</string>
     <string name="bottom_right">右下角</string>
     <string name="bottom_switch">切换输入法</string>
@@ -243,8 +243,9 @@
     <string name="long_press_upper_title">长按出大写</string>
     <string name="long_press_upper_note">长按字母不滑直接松手，上屏大写字母；关着时上屏键上角的符号</string>
     <string name="flick_clear_title">上划删除键清空</string>
-    <string name="flick_clear_note">在删除键上往上一划，删掉光标前的全部文字，候选条上可以撤销；打拼音时只清空拼音</string>
-    <string name="flick_clear_bubble">清空</string>
+    <string name="flick_clear_note">按住删除键，向上滑到提示框变红后松手。清空后可撤销，打拼音时只清空拼音</string>
+    <string name="flick_clear_guide">上滑清空</string>
+    <string name="undo_clear">撤销清空</string>
     <string name="space_cursor_title">空格滑动移动光标</string>
     <string name="space_cursor_note">按住空格左右滑，按滑过的距离逐字移动光标；打拼音时不响应</string>
     <string name="spelling_correction_title">拼写纠错</string>

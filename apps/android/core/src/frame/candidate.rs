@@ -23,6 +23,10 @@ pub struct FrameCandidate {
     /// 是通讯录里的名字：候选条在词的右上角画一个人头。
     pub contact: bool,
 
+    /// 清空后的撤销操作，和普通的「撤销」候选词分开。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub undo: bool,
+
     /// 和首选不一样的字（`text` 的字节范围，Core 的 `differs_from_lead`）；只有 Rust 画候选条用，不过 JNI。
     #[serde(skip)]
     pub diff: Vec<Range<usize>>,
@@ -37,6 +41,7 @@ impl FrameCandidate {
             forgettable: false,
             cloud: false,
             contact: false,
+            undo: false,
             diff: Vec::new(),
         }
     }
@@ -65,6 +70,7 @@ impl From<&Candidate> for FrameCandidate {
             forgettable: candidate.kind.forgettable(),
             cloud: candidate.kind == CandidateKind::Cloud,
             contact: false,
+            undo: false,
             diff: Vec::new(),
         }
     }

@@ -10,15 +10,11 @@ import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.theme.Palette
 
-/**
- * 全面屏适配：键盘下面、手势条所在的那一截不留白，左右两个角各放一个键，放什么在键盘设置里选。
- * [inset] 是系统导航栏 / 手势条的高度，图标画在它上面的那一段里。
- */
+/** 全面屏快捷键只占操作条本身，系统导航区由外层 InputPanel 留出。 */
 @SuppressLint("ViewConstructor")
 class BottomActionsView(
     context: Context,
     palette: Palette,
-    private val inset: Int,
     private val left: BottomAction,
     private val right: BottomAction,
     private val onAction: (BottomAction) -> Unit,
@@ -33,18 +29,18 @@ class BottomActionsView(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (stripHeight + inset).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), stripHeight.toInt())
     }
 
     override fun onDraw(canvas: Canvas) {
-        val cy = stripHeight / 2 + 2 * density
+        val cy = height / 2f
         left.icon?.let { PanelIcons.draw(canvas, it, slotWidth / 2, cy, 24 * density, stroke) }
         right.icon?.let { PanelIcons.draw(canvas, it, width - slotWidth / 2, cy, 24 * density, stroke) }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
+        if (event.actionMasked == MotionEvent.ACTION_UP && event.y >= 0 && event.y < height) {
             when {
                 event.x < slotWidth -> onAction(left)
                 event.x > width - slotWidth -> onAction(right)

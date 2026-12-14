@@ -38,6 +38,7 @@ data class Frame(
                     forgettable = item.optBoolean("forgettable"),
                     cloud = item.optBoolean("cloud"),
                     contact = item.optBoolean("contact"),
+                    undo = item.optBoolean("undo"),
                 )
             }
             val choices = root.getJSONArray("pinyin_choices")

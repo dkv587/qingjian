@@ -44,7 +44,8 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > apps/android/local.properties
 
 cd apps/android
 ./gradlew installDebug        # 编 .so、放随包数据、打包、装到连着的设备
-./gradlew installDebug -PsideBySide  # 手机上装着发版签名的包时并排装（包名多 .dev、叫「青简测试」），不用卸载、不丢数据
+./gradlew assembleDebug -PsideBySide # 在仓库根目录下生成 target/android/青简输入法.apk
+./gradlew installDebug -PsideBySide  # 并排安装「青简输入法」（包名多 .dev），保留正式版和数据
 adb logcat -s qingjian        # Rust 侧日志
 ```
 

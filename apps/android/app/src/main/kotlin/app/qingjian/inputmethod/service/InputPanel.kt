@@ -1,10 +1,13 @@
 package app.qingjian.inputmethod.service
 
 import android.content.Context
+import android.graphics.Canvas
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -77,7 +80,12 @@ class InputPanel(
     }
 
     // 顶排按键的气泡要画到候选条上，一路都不裁子视图
-    private val main = LinearLayout(context).apply {
+    private val main = object : LinearLayout(context) {
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            keyboard.drawClearHint(canvas)
+        }
+    }.apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false
         clipToPadding = false
@@ -100,14 +108,46 @@ class InputPanel(
         clipChildren = false
         clipToPadding = false
         addView(stack)
-        val inset = bottomInset
         if (floating) return@apply
+        setPadding(0, 0, 0, bottomInset)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // 手势导航下，输入法窗口还会在 captionBar 里画收起和切换键，可能高于普通导航栏。
+            val systemControls = WindowInsets.Type.systemBars() or WindowInsets.Type.tappableElement() or
+                WindowInsets.Type.mandatorySystemGestures()
+            fun applyBottomInset(insets: WindowInsets) {
+                val bottom = maxOf(bottomInset, insets.getInsets(systemControls).bottom)
+                if (paddingBottom != bottom) setPadding(0, 0, 0, bottom)
+            }
+            setOnApplyWindowInsetsListener { _, insets ->
+                applyBottomInset(insets)
+                insets
+            }
+            // 改设置时只替换输入视图，已有窗口未必再分发边距。
+            post { rootWindowInsets?.let(::applyBottomInset) }
+        }
         // 两个角都不放键时不要那条操作条，只让出导航栏，不留一截空白（#889）
         val corners = settings.bottomLeft != BottomAction.NONE || settings.bottomRight != BottomAction.NONE
         if (settings.fullscreenAdapt && corners) {
-            addView(BottomActionsView(context, palette, inset, settings.bottomLeft, settings.bottomRight, onBottomAction))
+            addView(BottomActionsView(context, palette, settings.bottomLeft, settings.bottomRight, onBottomAction))
+        }
+    }
+
+    /** 系统画的收起、切换键跟随键盘实际配色，主题可能锁定深浅色。 */
+    @Suppress("DEPRECATION")
+    fun styleNavigationBar(window: Window) {
+        val light = !floating && !palette.dark
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
         } else {
-            setPadding(0, 0, 0, inset)
+            val decor = window.decorView
+            val mask = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            val flags = decor.systemUiVisibility
+            decor.systemUiVisibility = if (light) flags or mask else flags and mask.inv()
+        }
+        // Android 15 起由底板铺到系统栏下方，旧版三键导航有独立底色。
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.navigationBarColor = if (floating) android.graphics.Color.TRANSPARENT else palette.board
         }
     }
 
@@ -214,7 +254,7 @@ class InputPanel(
      */
     fun stale(): Boolean = navigationBarHeight(context) != bottomInset
 
-    /** 系统导航栏 / 手势条的高度。输入法窗口自己收不到这份 inset，从窗口度量里取。 */
+    /** 输入法视图还没挂到窗口或系统没下发边距时，用普通导航栏高度兜底。 */
     private fun navigationBarHeight(context: Context): Int {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return context.getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets

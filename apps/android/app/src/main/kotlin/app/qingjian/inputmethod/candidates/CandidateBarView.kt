@@ -88,7 +88,8 @@ class CandidateBarView(
     private val expandFill = Paint()
     private val expandIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
 
-    private val expandable: Boolean get() = strip.candidates.isNotEmpty()
+    private val undoShown: Boolean get() = strip.candidates.singleOrNull()?.undo == true
+    private val expandable: Boolean get() = !undoShown && strip.candidates.isNotEmpty()
 
     /** 显示的是工具栏：横滑滑的是它中间那排图标，不是整条。 */
     /** 工具栏位置上的一句提示与点它要做的事；null 是没有提示。几秒后、出候选或点过就收起。 */
@@ -201,7 +202,7 @@ class CandidateBarView(
 
     /** 按当前高亮重画位图：新的一帧到了、或长按气泡换了对着的候选。 */
     private fun repaint() {
-        strip.paint(if (strip.isEmpty) null else source.render(popupIndex.coerceAtLeast(0), palette.dark, stripWidth))
+        strip.paint(if (strip.isEmpty || undoShown) null else source.render(popupIndex.coerceAtLeast(0), palette.dark, stripWidth))
         invalidate()
     }
 
@@ -218,6 +219,7 @@ class CandidateBarView(
 
     override fun onDraw(canvas: Canvas) = when {
         resizing -> resizeHandle.draw(canvas, width)
+        undoShown -> toolbar.draw(canvas, width, undo = true)
         strip.isEmpty && notice != null -> toolbar.drawNotice(canvas, width, notice!!.first)
         strip.isEmpty -> toolbar.draw(canvas, width, showTools = !toolsReplaced)
         else -> {
@@ -266,6 +268,14 @@ class CandidateBarView(
     }
 
     private fun tap(x: Float, y: Float) {
+        if (undoShown) {
+            when {
+                toolbar.onUndo(x, y) -> listener.onSelect(0)
+                toolbar.onLogo(x) -> listener.openFunctions()
+                toolbar.onHide(x, width) -> listener.hideKeyboard()
+            }
+            return
+        }
         if (expandable && x >= stripWidth) {
             listener.onExpand()
             return

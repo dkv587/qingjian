@@ -10,4 +10,6 @@ data class Candidate(
     val cloud: Boolean = false,
     /** 通讯录里的名字，候选条在词的右上角画一个人头。 */
     val contact: Boolean = false,
+    /** 清空后的撤销操作，普通候选词即便同名也不走这个入口。 */
+    val undo: Boolean = false,
 )

@@ -2,12 +2,14 @@ package app.qingjian.inputmethod.keyboard.paint
 
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Color
 import android.graphics.RectF
 import app.qingjian.inputmethod.keyboard.ShiftState
 import app.qingjian.inputmethod.keyboard.SideColumn
 import app.qingjian.inputmethod.keyboard.layout.Key
 import app.qingjian.inputmethod.keyboard.layout.KeySlot
 import app.qingjian.inputmethod.keyboard.layout.KeyboardMetrics
+import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.theme.Palette
 
 /** 画键与按键气泡。 */
@@ -21,6 +23,7 @@ class KeyPainter(
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bubble = RectF()
+    private val clearRect = RectF()
 
     var shift = ShiftState.OFF
     var chinese = true
@@ -40,13 +43,14 @@ class KeyPainter(
             canvas, bounds,
             when {
                 brand -> palette.brand
+                down && key == Key.Backspace -> palette.functionalKey
                 down || ((key == Key.Shift || (key as? Key.Letter)?.flickShift == true) && shift.on) -> palette.accent
                 key.functional -> palette.functionalKey
                 else -> palette.surface
             },
         )
-        if (brand && down) {
-            fill.color = PRESSED_BRAND_SHADE
+        if (down && (brand || key == Key.Backspace)) {
+            fill.color = PRESSED_SHADE
             canvas.drawRoundRect(bounds, metrics.radius, metrics.radius, fill)
         }
 
@@ -129,6 +133,41 @@ class KeyPainter(
         text(canvas, text, 30f, palette.text, bubble.centerX(), bubble.centerY())
     }
 
+    /** 按下时定位，弹窗右边与删除键对齐。绘制和触摸共用同一块区域。 */
+    fun placeClearHint(slot: KeySlot, viewWidth: Int) {
+        val w = minOf(106 * density, viewWidth.toFloat())
+        val right = slot.bounds.right.coerceIn(w, viewWidth.toFloat())
+        val bottom = slot.bounds.top - 4 * density
+        clearRect.set(right - w, bottom - 44 * density, right, bottom)
+    }
+
+    /** 快划超过上沿仍算选中，向下退回键面或向侧面划出则取消。 */
+    fun overClearHint(x: Float, y: Float) = x >= clearRect.left && x <= clearRect.right && y <= clearRect.bottom
+
+    fun drawClearHint(canvas: Canvas, label: String, armed: Boolean) {
+        val radius = 9 * density
+        fill.color = if (armed) CLEAR_RED else palette.surface
+        fill.alpha = 255
+        fill.setShadowLayer(7 * density, 0f, density, 0x30000000)
+        canvas.drawRoundRect(clearRect, radius, radius, fill)
+        fill.clearShadowLayer()
+        if (palette.dark && !armed) {
+            fill.color = palette.text
+            fill.alpha = 30
+            canvas.drawRoundRect(clearRect, radius, radius, fill)
+        }
+
+        ink.color = if (armed) Color.WHITE else palette.text
+        ink.textSize = 14 * density
+        val cy = clearRect.centerY()
+        val gap = 5 * density
+        val icon = 19 * density
+        val iconX = clearRect.centerX() - (ink.measureText(label) + gap) / 2
+        PanelIcons.draw(canvas, PanelIcons.Icon.TRASH, iconX, cy, icon, ink)
+        val baseline = cy - (ink.descent() + ink.ascent()) / 2
+        canvas.drawText(label, clearRect.centerX() + (icon + gap) / 2, baseline, ink)
+    }
+
     /** 拼音列：一块圆角面板，项目竖排。 */
     fun drawSide(canvas: Canvas, side: SideColumn) {
         fill.color = palette.functionalKey
@@ -179,7 +218,8 @@ class KeyPainter(
     private fun scaleOf(sp: Float) = if (sp > HINT_MAX_SP) textScale else 1f
 
     private companion object {
-        const val PRESSED_BRAND_SHADE = 0x33000000
+        const val CLEAR_RED = 0xFFDC382D.toInt()
+        const val PRESSED_SHADE = 0x33000000
 
         const val HINT_MAX_SP = 11f
 

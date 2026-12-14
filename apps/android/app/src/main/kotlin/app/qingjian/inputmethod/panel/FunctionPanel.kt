@@ -71,6 +71,7 @@ class FunctionPanel(
     private val knob = RectF()
 
     private val columns = 5
+    private val labels = GridLabels(features.map { it.label }, 13f)
 
     override fun onDraw(canvas: Canvas) {
         drawHeader(canvas, tabs, Icon.SETTINGS)
@@ -85,6 +86,7 @@ class FunctionPanel(
 
     private fun drawFeatures(canvas: Canvas) {
         val top = card.top + ink.dp(8f)
+        val labelSize = labels.size(cellWidth())
         features.forEachIndexed { i, feature ->
             val cx = card.left + cellWidth() * (i % columns + 0.5f)
             val cy = top + cellHeight() * (i / columns + 0.5f)
@@ -93,7 +95,7 @@ class FunctionPanel(
             feature.glyph?.let { ink.text(canvas, it, 24f, color, cx, cy - ink.dp(12f), bold = true) }
             if (feature.on) drawBadge(canvas, cx + ink.dp(18f), cy - ink.dp(26f))
             val label = if (feature.on) palette.brand else palette.gloss
-            ink.text(canvas, feature.label, 13f, label, cx, cy + ink.dp(20f), maxWidth = cellWidth() - ink.dp(4f))
+            ink.text(canvas, feature.label, labelSize, label, cx, cy + ink.dp(20f))
         }
     }
 

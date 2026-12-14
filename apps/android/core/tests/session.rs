@@ -290,8 +290,12 @@ fn clearing_offers_an_undo_until_text_comes_back() {
     let frame = session.cleared("你好，世界");
     assert_eq!(frame.candidates.len(), 1);
     assert_eq!(frame.candidates[0].text, "撤销");
+    assert!(frame.candidates[0].undo);
+    assert!(frame.to_json().contains(r#""undo":true"#));
     // 删完光标前是空的，壳问补全时留着
-    assert_eq!(session.complete("").candidates.len(), 1);
+    let refreshed = session.complete("");
+    assert_eq!(refreshed.candidates.len(), 1);
+    assert!(refreshed.candidates[0].undo);
     let frame = session.select(0);
     assert_eq!(frame.commit, "你好，世界");
     assert!(frame.candidates.is_empty());

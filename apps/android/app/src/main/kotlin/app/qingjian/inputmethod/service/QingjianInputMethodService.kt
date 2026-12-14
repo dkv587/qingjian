@@ -226,6 +226,7 @@ class QingjianInputMethodService :
             floating = target != null,
         )
         this.panel = panel
+        window.window?.let(panel::styleNavigationBar)
         panel.view.post { if (this.panel === panel) verification.refresh() }
         showKeyboard()
         showSideItems(emptyList())

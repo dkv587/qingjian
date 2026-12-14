@@ -28,6 +28,13 @@ abstract class PanelView(
     protected val ink = Ink(palette, resources.displayMetrics.density)
     protected val palette get() = ink.palette
 
+    /** 同一宫格按最宽的名称统一字号，按钮之间留出间距。只在建面板时量一次字宽。 */
+    protected inner class GridLabels(labels: List<String>, private val maxSp: Float) {
+        private val widest = labels.maxOf { ink.measure(it, maxSp) }
+
+        fun size(cellWidth: Float) = maxSp * ((cellWidth - ink.dp(6f)) / widest).coerceIn(0f, 1f)
+    }
+
     /** 一块可滚动区域：落在 [contains] 里的拖动归它。 */
     protected class Scrollable(val state: ScrollState, val horizontal: Boolean, val contains: (Float, Float) -> Boolean)
 

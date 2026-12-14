@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -54,7 +56,7 @@ android {
 
     buildTypes {
         debug {
-            // 手机上装着发版签名的包时并排装调试版（-PsideBySide），不用卸载、不丢数据；改叫「青简测试」，桌面与输入法列表里分得清
+            // 并排安装时用独立包名，桌面与输入法列表的名称由 sideBySide 资源提供。
             if (project.hasProperty("sideBySide")) {
                 applicationIdSuffix = ".dev"
                 versionNameSuffix = "-test"
@@ -76,6 +78,18 @@ android {
         assets.srcDir(bundledAssets)
     }
     if (project.hasProperty("sideBySide")) sourceSets["debug"].res.srcDir("src/sideBySide/res")
+}
+
+if (project.hasProperty("sideBySide")) {
+    androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+        val apkDir = variant.artifacts.get(SingleArtifact.APK)
+        val exportApk = tasks.register<Copy>("exportSideBySideApk") {
+            from(apkDir) { include("*.apk") }
+            into(repoRoot.resolve("target/android"))
+            rename { "青简输入法.apk" }
+        }
+        tasks.matching { it.name == "assembleDebug" }.configureEach { dependsOn(exportApk) }
+    }
 }
 
 kotlin {

@@ -32,6 +32,8 @@ class Toolbar(
     private val card = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cardRect = RectF()
     private val noticeText = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val undoLabel = context.getString(R.string.undo_clear)
+    private val undoBounds = RectF()
 
     /** 中间那排滑过去的距离（像素）。 */
     var offset = 0f
@@ -85,7 +87,39 @@ class Toolbar(
         PanelIcons.draw(canvas, Icon.CHEVRON, viewWidth - 26 * density, cy, 20 * density, stroke)
     }
 
-    fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true) {
+    /** 按钮在工具栏中间，点按范围在上下各多留一点。 */
+    fun onUndo(x: Float, y: Float) = x in undoBounds.left..undoBounds.right &&
+        kotlin.math.abs(y - undoBounds.centerY()) <= 24 * density
+
+    private fun drawUndo(canvas: Canvas, width: Int, cy: Float) {
+        val cx = width / 2f
+        val radius = 18 * density
+        val halfWidth = minOf(62 * density, middleWidth(width) / 2)
+        if (halfWidth < 8 * density) {
+            undoBounds.setEmpty()
+            return
+        }
+        undoBounds.set(cx - halfWidth, cy - radius, cx + halfWidth, cy + radius)
+        card.color = palette.brand
+        card.alpha = if (palette.dark) 44 else 26
+        canvas.drawRoundRect(undoBounds, radius, radius, card)
+
+        noticeText.textSize = 15 * density
+        val textWidth = noticeText.measureText(undoLabel)
+        val icon = 21 * density
+        val gap = 6 * density
+        val scale = minOf(1f, (2 * halfWidth - 8 * density) / (icon + gap + textWidth))
+        canvas.save()
+        canvas.scale(scale, scale, cx, cy)
+        stroke.color = if (palette.dark) palette.text else palette.brand
+        PanelIcons.draw(canvas, Icon.UNDO, cx - (textWidth + gap) / 2, cy, icon, stroke)
+        noticeText.color = stroke.color
+        val baseline = cy - (noticeText.descent() + noticeText.ascent()) / 2
+        canvas.drawText(undoLabel, cx + (icon + gap - textWidth) / 2, baseline, noticeText)
+        canvas.restore()
+    }
+
+    fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true, undo: Boolean = false) {
         val cy = barHeight / 2
         drawCard(canvas, viewWidth)
         // 与 Windows 托盘同一张品牌标
@@ -102,13 +136,15 @@ class Toolbar(
         val divider = viewWidth - hideSlot
         canvas.save()
         canvas.clipRect(logoSlot, 0f, divider, barHeight)
-        if (showTools) tools.forEachIndexed { i, tool ->
+        if (undo) drawUndo(canvas, viewWidth, cy)
+        else if (showTools) tools.forEachIndexed { i, tool ->
             PanelIcons.draw(canvas, tool.icon, logoSlot + slot * (i + 0.5f) - offset, cy, 26 * density, stroke)
         }
         canvas.restore()
         line.strokeWidth = density
         canvas.drawLine(logoSlot, cy - 12 * density, logoSlot, cy + 12 * density, line)
         canvas.drawLine(divider, cy - 12 * density, divider, cy + 12 * density, line)
+        stroke.color = palette.gloss
         PanelIcons.draw(canvas, Icon.HIDE, viewWidth - hideSlot / 2, cy, 24 * density, stroke)
     }
 

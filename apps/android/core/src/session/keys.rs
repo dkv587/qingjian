@@ -199,7 +199,10 @@ impl Session {
     }
 
     fn offer_undo(&mut self, text: String, frame: &mut Frame) {
-        frame.candidates.push(FrameCandidate::plain(UNDO_LABEL));
+        frame.candidates.push(FrameCandidate {
+            undo: true,
+            ..FrameCandidate::plain(UNDO_LABEL)
+        });
         self.completions.push((0, text.clone()));
         self.cleared = Some(text);
     }

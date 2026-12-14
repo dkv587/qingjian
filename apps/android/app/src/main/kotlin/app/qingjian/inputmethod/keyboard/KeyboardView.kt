@@ -87,11 +87,7 @@ class KeyboardView(
     private val timer = Handler(Looper.getMainLooper())
     private val repeatBackspace = object : Runnable {
         override fun run() {
-            // 已经连删起来了：这一笔不再当上划清空，连删时手指往上偏一点不会把整段删掉
-            if (flickSlot?.key == Key.Backspace) {
-                flickBroken = true
-                flickArmed = false
-            }
+            if (flickSlot?.key == Key.Backspace) clearHintVisible = true
             listener.onKey(Key.Backspace, repeat = true)
             timer.postDelayed(this, REPEAT_INTERVAL_MS)
         }
@@ -136,6 +132,12 @@ class KeyboardView(
     private var flickY = 0f
     private var flickArmed = false
     private var flickBroken = false
+    private var clearHintVisible = false
+        set(value) {
+            if (field == value) return
+            field = value
+            (parent as? View)?.invalidate()
+        }
 
     /** 这一套键位能不能滑行（全键盘拼音与英文键盘，服务按当前键盘设）；还要设置里开着「滑行输入」。 */
     var swipeLayout = false
@@ -232,11 +234,19 @@ class KeyboardView(
         if (flicking == null) trail.draw(canvas)
         if (flicking != null) {
             // 上滑出的是哪个字放在气泡里；`;` 兼大写那个键划出的是 Shift，键本身亮着就够了
-            val label = if (flicking.key == Key.Backspace) context.getString(R.string.flick_clear_bubble) else flicking.key.flick
-            label?.let { painter.drawBubble(canvas, flicking, width, it) }
+            flicking.key.flick?.let { painter.drawBubble(canvas, flicking, width, it) }
         } else if (settings.keyPopup) {
             pressed.values.filter { it.key.poppable && !choicePopup.showing }.forEach { painter.drawBubble(canvas, it, width) }
         }
+    }
+
+    /** 九键的删除键在顶排，气泡在键盘视图的上界之外，由包含候选条的父布局最后绘制。 */
+    fun drawClearHint(canvas: Canvas) {
+        if (!clearHintVisible) return
+        canvas.save()
+        canvas.translate(left.toFloat(), top.toFloat())
+        painter.drawClearHint(canvas, context.getString(R.string.flick_clear_guide), flickArmed)
+        canvas.restore()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -265,6 +275,7 @@ class KeyboardView(
                 tapFeedback()
                 when {
                     slot.key == Key.Backspace -> {
+                        if (pointer == flickPointer) painter.placeClearHint(slot, width)
                         if (settings.flickClear) listener.onBackspaceDown()
                         listener.onKey(Key.Backspace)
                         timer.postDelayed(repeatBackspace, REPEAT_DELAY_MS)
@@ -297,6 +308,10 @@ class KeyboardView(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 if (pointer == flickPointer) {
+                    // 松手的最后一帧可能没有对应的 MOVE，退回时不误清空。
+                    if (flickArmed && flickSlot?.key == Key.Backspace) {
+                        followClear(event.getX(index), event.getY(index))
+                    }
                     val flicked = flickSlot?.takeIf { flickArmed }
                     endFlick()
                     if (flicked != null) {
@@ -383,11 +398,25 @@ class KeyboardView(
         followFlick(event.getX(at), event.getY(at))
     }
 
+    /** 连删中也能滑进提示框。必须离开键面并越过最小距离，防止长按时轻微偏移误清空。 */
+    private fun followClear(x: Float, y: Float) {
+        val up = (flickY - y) / metrics.density
+        if (up >= TRACK_SLOP_DP) clearHintVisible = true
+        val armed = up > FLICK_DP && painter.overClearHint(x, y)
+        if (armed == flickArmed) return
+        flickArmed = armed
+        if (armed) {
+            timer.removeCallbacks(repeatBackspace)
+            Haptics.hold(context)
+        }
+        (parent as? View)?.invalidate()
+    }
+
     private fun followFlick(x: Float, y: Float) {
         if (flickBroken) return
+        if (flickSlot?.key == Key.Backspace) return followClear(x, y)
         val up = flickY - y
         val side = abs(x - flickX)
-        // 按下附近的抖动不算方向
         if (hypot(x - flickX, up) < metrics.density * TRACK_SLOP_DP) return
         if (up <= 0f || side > up * FLICK_SLOPE) {
             flickBroken = true
@@ -399,11 +428,10 @@ class KeyboardView(
             longPressPointer = -1
         }
         flickArmed = up > metrics.density * FLICK_DP
-        // 删除键往上划够了：不再连删，抬手清空
-        if (flickArmed && flickSlot?.key == Key.Backspace) timer.removeCallbacks(repeatBackspace)
     }
 
     private fun endFlick() {
+        clearHintVisible = false
         flickPointer = -1
         flickSlot = null
         flickArmed = false
