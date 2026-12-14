@@ -1,0 +1,34 @@
+//! 九键排版与上滑数字回归。
+
+package app.qingjian.inputmethod.keyboard.layout
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NineKeyLayoutTest {
+    private val rows = KeyboardLayout.nineKey("符号")
+
+    @Test fun rowsFillTheKeyboardAndBottomControlsAlign() {
+        for ((index, row) in rows.withIndex()) {
+            val side = if (index < KeyboardLayout.SIDE_ROWS) KeyboardLayout.SIDE_WIDTH else 0f
+            assertEquals(KeyboardLayout.UNITS_PER_ROW, row.fold(side) { sum, key -> sum + key.weight }, 0.001f)
+        }
+        val (symbols, numbers, space, language, enter) = rows.last()
+        assertTrue(symbols is Key.Symbols && numbers is Key.NumberPage && space is Key.Space)
+        assertTrue(language is Key.Language && enter is Key.Enter)
+        assertEquals(KeyboardLayout.SIDE_WIDTH, symbols.weight)
+        assertEquals(rows.first().last().weight, enter.weight)
+        assertEquals(numbers.weight, language.weight)
+        assertTrue(space.weight > KeyboardLayout.NINE_KEY_WIDTH)
+    }
+
+    @Test fun flickAndHoldStillSelectThePrintedDigits() {
+        val digits = rows.flatten().filterIsInstance<Key.Digit>()
+        assertEquals("123456789", digits.joinToString("") { it.digit.toString() })
+        for (key in digits) assertEquals(key.digit.toString(), key.flick)
+        assertEquals(Key.Backspace, rows[0].last())
+        assertEquals(Key.Clear, rows[1].last())
+        assertEquals("0", (rows[2].last() as Key.Text).text)
+    }
+}

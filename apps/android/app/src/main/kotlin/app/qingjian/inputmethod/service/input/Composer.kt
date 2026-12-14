@@ -308,7 +308,7 @@ class Composer(private val engine: Engine, private val host: Host) {
                 host.showKeyboard()
             }
 
-            Key.Language -> {
+            is Key.Language -> {
                 val from = language
                 switchTo(partner)
                 partner = from

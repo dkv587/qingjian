@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 root="$PWD"
-version=0.4.2
+version=0.4.3
 fingerprint=92af3a9b3e5776103aa739c6edca99399a49854577e075c226a09c747acb1622
 
 fail() { echo "$*" >&2; exit 1; }

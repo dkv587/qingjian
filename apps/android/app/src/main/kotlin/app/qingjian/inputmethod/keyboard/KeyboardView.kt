@@ -199,6 +199,7 @@ class KeyboardView(
     fun setRows(rows: List<List<Key>>, side: Boolean = false) {
         this.rows = rows
         this.side.enabled = side
+        painter.nineKey = rows.firstOrNull()?.firstOrNull() is Key.Digit
         pressed.clear()
         relayout()
     }
@@ -349,7 +350,7 @@ class KeyboardView(
                 }
                 when {
                     choosing -> choicePopup.finish()?.let { chosen ->
-                        if (choiceKey == Key.Language) listener.onLanguageChoice(chosen) else listener.onKeyChoice(choiceItems[chosen])
+                        if (choiceKey is Key.Language) listener.onLanguageChoice(chosen) else listener.onKeyChoice(choiceItems[chosen])
                     }
                     slot?.key == Key.Backspace -> timer.removeCallbacks(repeatBackspace)
                     spoke -> listener.onVoiceRelease(cancel = false)
@@ -445,7 +446,7 @@ class KeyboardView(
     }
 
     /** 长按气泡里的项：中英键是语言名，其余是键自己的。 */
-    private fun choicesOf(key: Key) = if (key == Key.Language) languageChoices else key.choices
+    private fun choicesOf(key: Key) = if (key is Key.Language) languageChoices else key.choices
 
     /** 长按到点：那根手指还按在这个键上就弹气泡，不滑直接抬手出 [Key.initialChoice]。字母键的气泡对着键居中。 */
     private fun openChoices() {
@@ -460,14 +461,14 @@ class KeyboardView(
         choicePopup.show(
             choiceItems.map { ChoicePopup.Item(it) },
             initial = when {
-                key == Key.Language -> languageChoice
+                key is Key.Language -> languageChoice
                 key is Key.Letter && settings.longPressUpper -> 0
                 else -> key.initialChoice
             },
             fingerScreenX = screenLocation[0] + slot.bounds.centerX(),
             bottom = slot.bounds.top,
             centred = key is Key.Letter,
-            vertical = key == Key.Language,
+            vertical = key is Key.Language,
         )
         choiceAnchorX = screenLocation[0] + longPressX
         choiceAnchorY = screenLocation[1] + slot.bounds.centerY()
@@ -484,7 +485,7 @@ class KeyboardView(
         val x = screenLocation[0] + event.getX(at)
         val y = screenLocation[1] + event.getY(at)
         // 手指难免抖一点，挪开一段才开始选，不然没动就跳到别的项上
-        val moved = if (choiceKey == Key.Language) abs(y - choiceAnchorY) else abs(x - choiceAnchorX)
+        val moved = if (choiceKey is Key.Language) abs(y - choiceAnchorY) else abs(x - choiceAnchorX)
         if (moved > metrics.density * TRACK_SLOP_DP) choiceTracking = true
         if (!choiceTracking) return
         choicePopup.track(

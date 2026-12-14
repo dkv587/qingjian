@@ -51,7 +51,7 @@ object KeyboardLayout {
         if (chinese) punct('，', fullWidth) else Key.Text(","),
         Key.Space(),
         if (chinese) punct('。', fullWidth) else Key.Text("."),
-        Key.Language,
+        Key.Language(),
         Key.Enter(),
     )
 
@@ -81,7 +81,7 @@ object KeyboardLayout {
         letters("qwertyuiop", TOP_HINTS),
         letters("asdfghjkl", MIDDLE_HINTS_JA) + Key.Text("ー"),
         listOf(Key.Shift) + letters("zxcvbnm", BOTTOM_HINTS_JA) + Key.Backspace,
-        listOf(Key.SymbolPage("!?#", 1.25f), Key.NumberPage("123"), Key.Text("、"), Key.Space(), Key.Text("。"), Key.Language, Key.Enter()),
+        listOf(Key.SymbolPage("!?#", 1.25f), Key.NumberPage("123"), Key.Text("、"), Key.Space(), Key.Text("。"), Key.Language(), Key.Enter()),
     )
 
     /**
@@ -115,12 +115,20 @@ object KeyboardLayout {
     /** 微软双拼在 Core 方案表里的名字（`Scheme::key`）。 */
     private const val MICROSOFT_SHUANGPIN = "microsoft"
 
+    private const val NINE_SWITCH_WIDTH = 1.35f
+
     /** 九宫格：底排不放逗号句号（左侧拼音列里有，#905），空出的宽度给空格。 */
-    fun nineKey(): List<List<Key>> = listOf(
+    fun nineKey(symbols: String): List<List<Key>> = listOf(
         listOf(Key.Digit('1', "分词"), Key.Digit('2', "ABC"), Key.Digit('3', "DEF"), Key.Backspace),
         listOf(Key.Digit('4', "GHI"), Key.Digit('5', "JKL"), Key.Digit('6', "MNO"), Key.Clear),
-        listOf(Key.Digit('7', "PQRS"), Key.Digit('8', "TUV"), Key.Digit('9', "WXYZ"), Key.Text("0", 1.5f)),
-        listOf(Key.Symbols("符", 1.25f), Key.NumberPage("123"), Key.Space(5f), Key.Language, Key.Enter()),
+        listOf(Key.Digit('7', "PQRS"), Key.Digit('8', "TUV"), Key.Digit('9', "WXYZ"), Key.Text("0", SIDE_WIDTH)),
+        listOf(
+            Key.Symbols(symbols, SIDE_WIDTH),
+            Key.NumberPage("123", NINE_SWITCH_WIDTH),
+            Key.Space(UNITS_PER_ROW - 2 * (SIDE_WIDTH + NINE_SWITCH_WIDTH)),
+            Key.Language(NINE_SWITCH_WIDTH),
+            Key.Enter(SIDE_WIDTH),
+        ),
     )
 
     /**

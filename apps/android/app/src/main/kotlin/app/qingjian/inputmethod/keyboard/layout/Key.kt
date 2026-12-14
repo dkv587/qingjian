@@ -94,13 +94,12 @@ sealed class Key(val label: String, val weight: Float = 1f) {
     class Letters(label: String, weight: Float = 1f) : Key(label, weight)
 
     /** 中 / 英切换。 */
-    data object Language : Key("中", 1f)
+    class Language(weight: Float = 1f) : Key("中", weight)
 
     /** 功能键用深一档的底色。 */
     val functional: Boolean
         get() = this is Shift || this is Backspace || this is Symbols || this is SymbolPage ||
-            this is NumberPage || this is Letters || this is Language || this is Clear || this is Separator ||
-            (this is Digit && digit == '1')
+            this is NumberPage || this is Letters || this is Language || this is Clear || this is Separator
 
     /** 按下时弹气泡的键。 */
     val poppable: Boolean get() = this is Letter || this is Zhuyin || (this is Text && weight == 1f)

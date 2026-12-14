@@ -24,7 +24,9 @@ class KeyPainter(
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bubble = RectF()
     private val clearRect = RectF()
+    private val nine = NineKeyPainter(palette, density, textScale)
 
+    var nineKey = false
     var shift = ShiftState.OFF
     var chinese = true
 
@@ -39,16 +41,23 @@ class KeyPainter(
         val key = slot.key
         val bounds = slot.bounds
         val brand = key is Key.Enter
+        val switch = nineKey && (key is Key.Language || key is Key.NumberPage)
         drawPlate(
             canvas, bounds,
             when {
                 brand -> palette.brand
                 down && key == Key.Backspace -> palette.functionalKey
                 down || ((key == Key.Shift || (key as? Key.Letter)?.flickShift == true) && shift.on) -> palette.accent
-                key.functional -> palette.functionalKey
+                switch && palette.dark -> palette.surface
+                key.functional || (nineKey && key is Key.Text) -> palette.functionalKey
                 else -> palette.surface
             },
         )
+        if (switch && !down) {
+            fill.color = palette.brand
+            fill.alpha = if (palette.dark) 64 else 34
+            canvas.drawRoundRect(bounds, metrics.radius, metrics.radius, fill)
+        }
         if (down && (brand || key == Key.Backspace)) {
             fill.color = PRESSED_SHADE
             canvas.drawRoundRect(bounds, metrics.radius, metrics.radius, fill)
@@ -67,6 +76,8 @@ class KeyPainter(
         when {
             label.isEmpty() ->
                 KeyIcons.draw(canvas, key, bounds.centerX(), bounds.centerY(), 24 * density, ink, shift)
+
+            nineKey -> nine.drawLabel(canvas, slot, label, languageHint)
 
             // 兼作大写的 `;`：上方小 Shift 图标（上滑出它），中间 `;`，下方韵母
             key is Key.Letter && key.flickShift -> {
@@ -91,7 +102,7 @@ class KeyPainter(
             }
 
             // 中英键：角上写按一下会切到哪种语言，长按换
-            key == Key.Language && languageHint.isNotEmpty() -> {
+            key is Key.Language && languageHint.isNotEmpty() -> {
                 text(canvas, languageHint, 10f, palette.gloss, bounds.right - bounds.width() * 0.22f, bounds.top + bounds.height() * 0.24f)
                 text(canvas, label, 17f, labelColor, bounds.centerX(), bounds.centerY())
             }
@@ -99,11 +110,6 @@ class KeyPainter(
             key is Key.Pair -> {
                 text(canvas, key.hint, 11f, palette.gloss, bounds.centerX(), bounds.top + bounds.height() * 0.24f)
                 text(canvas, label, 21f, labelColor, bounds.centerX(), bounds.top + bounds.height() * belowHint)
-            }
-
-            key is Key.Digit -> {
-                text(canvas, key.digit.toString(), 11f, palette.faint, bounds.centerX(), bounds.top + bounds.height() * 0.24f)
-                text(canvas, label, 18f, palette.text, bounds.centerX(), bounds.top + bounds.height() * belowHint)
             }
 
             else -> {
@@ -174,14 +180,18 @@ class KeyPainter(
         canvas.drawRoundRect(side.bounds, metrics.radius, metrics.radius, fill)
         canvas.save()
         canvas.clipRect(side.bounds)
-        side.visibleItems { item, cy -> text(canvas, item, 17f, palette.text, side.bounds.centerX(), cy) }
+        if (nineKey) {
+            nine.drawSide(canvas, side)
+        } else {
+            side.visibleItems { item, cy -> text(canvas, item, 17f, palette.text, side.bounds.centerX(), cy) }
+        }
         canvas.restore()
     }
 
     private fun label(key: Key) = when (key) {
         // 中文键盘一律画大写；英文跟着 Shift
         is Key.Letter -> if (shift.on || chinese) key.label.uppercase() else key.label
-        Key.Language -> languageLabel
+        is Key.Language -> languageLabel
         is Key.Enter -> enterLabel.orEmpty()
         else -> key.label
     }

@@ -24,7 +24,7 @@ class SideColumn(private val density: Float, private val onItem: (String) -> Uni
     private var lastY = 0f
     private var dragged = false
 
-    private val itemHeight get() = bounds.height() / VISIBLE_ITEMS
+    val itemHeight get() = bounds.height() / VISIBLE_ITEMS
     private val maxScroll get() = (items.size * itemHeight - bounds.height()).coerceAtLeast(0f)
 
     /** 逐个给出看得见的项目和它的中线 y。 */
