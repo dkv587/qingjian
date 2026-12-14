@@ -125,7 +125,10 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     }
 
     /** 设置入口行：彩色小图标块、标题、右边灰字（当前值，可空）、›。 */
-    fun entry(icon: Icon, title: String, value: String?, tint: Int = colors.tile, onClick: () -> Unit) = LinearLayout(context).apply {
+    fun entry(icon: Icon, title: String, value: String?, tint: Int = colors.tile, onClick: () -> Unit) =
+        entryWithValue(icon, title, value?.let(::valueText), tint, onClick)
+
+    fun entryWithValue(icon: Icon, title: String, value: TextView?, tint: Int, onClick: () -> Unit) = LinearLayout(context).apply {
         tag = ICON_ROW
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -136,7 +139,7 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
         addView(tile(icon, 30, tint))
         addView(text(title, 16f, colors.text).apply { setPadding(dp(14), 0, dp(8), 0) }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         value?.let {
-            addView(valueText(it).apply {
+            addView(it.apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 maxWidth = context.resources.displayMetrics.widthPixels * 2 / 5

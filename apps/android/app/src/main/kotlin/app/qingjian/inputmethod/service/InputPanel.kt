@@ -114,16 +114,17 @@ class InputPanel(
             // 手势导航下，输入法窗口还会在 captionBar 里画收起和切换键，可能高于普通导航栏。
             val systemControls = WindowInsets.Type.systemBars() or WindowInsets.Type.tappableElement() or
                 WindowInsets.Type.mandatorySystemGestures()
-            fun applyBottomInset(insets: WindowInsets) {
-                val bottom = maxOf(bottomInset, insets.getInsets(systemControls).bottom)
-                if (paddingBottom != bottom) setPadding(0, 0, 0, bottom)
-            }
             setOnApplyWindowInsetsListener { _, insets ->
-                applyBottomInset(insets)
+                val bottom = maxOf(bottomInset, insets.getInsets(systemControls).bottom)
+                if (paddingBottom != bottom) {
+                    setPadding(0, 0, 0, bottom)
+                    // 切换导航方式时，边距可能在首轮测量中才送达，下一轮重新量窗口高度。
+                    post { if (isAttachedToWindow) requestLayout() }
+                }
                 insets
             }
-            // 改设置时只替换输入视图，已有窗口未必再分发边距。
-            post { rootWindowInsets?.let(::applyBottomInset) }
+            // 重新挂载时主动要一次边距。根窗口的普通导航栏高度可能不含输入法的收起、切换键。
+            post { if (isAttachedToWindow) requestApplyInsets() }
         }
         // 两个角都不放键时不要那条操作条，只让出导航栏，不留一截空白（#889）
         val corners = settings.bottomLeft != BottomAction.NONE || settings.bottomRight != BottomAction.NONE
@@ -157,7 +158,10 @@ class InputPanel(
         val header = bar.barHeight
         val panel = when (kind) {
             PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings)
-            PanelKind.KEYBOARDS -> KeyboardPickerPanel(context, palette, actions, header, settings.layout)
+            PanelKind.KEYBOARDS -> {
+                val current = Settings.readLayout(Settings.preferences(context))
+                KeyboardPickerPanel(context, palette, actions, header, current)
+            }
             PanelKind.TOOLBAR -> ToolbarPanel(context, palette, actions, header, settings.toolbar)
             PanelKind.SYMBOLS, PanelKind.EMOJI -> CatalogPanel(
                 context, palette, actions, header, kind,

@@ -11,6 +11,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.cloud.CloudConfig
@@ -69,11 +70,21 @@ class HomePage(
     /** 搜索框下面的一块：没搜时是状态与各组设置，搜的时候换成结果。 */
     private var body: LinearLayout? = null
 
+    /** 试打时就地更新状态卡和「输入」行，保留试打框的文字、焦点和光标。 */
+    private val layoutLabels = mutableListOf<TextView>()
+
+    fun updateLayout(layout: Settings.Layout) {
+        layoutLabels.forEach { it.setText(layoutName(layout)) }
+    }
+
+    private fun layoutLabel(settings: Settings, size: Float) =
+        ui.text(activity.getString(layoutName(settings.layout)), size, colors.secondary).also { layoutLabels.add(it) }
+
     /** 页面上画着的值；回到前台时变了才重建。 */
     private var shown: List<Any?> = emptyList()
 
     private fun signature(settings: Settings) = listOf(
-        ImeState.of(activity), settings.layout, settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
+        ImeState.of(activity), settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
         settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity),
         CloudConfig.load(activity).ready, VoiceConfig.load(activity).provider, UsageSummary.load(activity).todayHanzi,
         glossaryMissing(settings),
@@ -92,6 +103,7 @@ class HomePage(
 
     private fun fillBody() {
         val body = body ?: return
+        layoutLabels.clear()
         body.removeAllViews()
         if (query.isBlank()) sections().forEach(body::addView) else body.addView(results())
     }
@@ -162,7 +174,9 @@ class HomePage(
             ui.group(
                 activity.getString(R.string.section_typing),
                 listOf(
-                    ui.entry(Icon.PEN, R.string.page_input, activity.getString(layoutName(settings.layout)), GRAY) { open(InputSettingsActivity::class.java) },
+                    ui.entryWithValue(Icon.PEN, activity.getString(R.string.page_input), layoutLabel(settings, 15f), GRAY) {
+                        open(InputSettingsActivity::class.java)
+                    },
                     ui.entry(Icon.TUNE, R.string.page_candidates, null, GREEN) { open(CandidatesActivity::class.java) },
                     ui.entry(Icon.KEYBOARD, R.string.page_keyboard, null, BLUE) { open(KeyboardSettingsActivity::class.java) },
                     ui.entry(Icon.PALETTE, R.string.page_appearance, "${Themes.name(settings.theme)} · ${activity.getString(settings.appearance.label)}", PINK) {
@@ -299,7 +313,7 @@ class HomePage(
                 orientation = LinearLayout.VERTICAL
                 setPadding(ui.dp(12), 0, ui.dp(8), 0)
                 addView(ui.text(activity.getString(R.string.status_using), 16f, colors.text, bold = true))
-                addView(ui.text(activity.getString(layoutName(settings.layout)), 13f, colors.secondary).apply { setPadding(0, ui.dp(2), 0, 0) })
+                addView(layoutLabel(settings, 13f).apply { setPadding(0, ui.dp(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             addView(ui.text(activity.getString(R.string.setup_switch), 14f, colors.brand, bold = true).apply {
                 gravity = Gravity.CENTER

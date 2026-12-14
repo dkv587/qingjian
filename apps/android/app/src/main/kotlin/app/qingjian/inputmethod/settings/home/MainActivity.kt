@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.settings.home
 
 import android.app.Activity
+import android.content.SharedPreferences
 import android.os.Bundle
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.settings.Settings
@@ -13,6 +14,9 @@ class MainActivity : Activity() {
     private lateinit var ui: SettingsWidgets
     private lateinit var home: HomePage
     private var screen: Screen? = null
+    private val layoutListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == Settings.KEY_LAYOUT) home.updateLayout(Settings.readLayout(prefs))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -20,7 +24,13 @@ class MainActivity : Activity() {
         Settings.load(this).appearance.applyToApp(this)
         ui = SettingsWidgets(this, AppColors.of(this))
         home = HomePage(this, ui, ::show) { screen?.highlight(it) }
+        Settings.preferences(this).registerOnSharedPreferenceChangeListener(layoutListener)
         show()
+    }
+
+    override fun onDestroy() {
+        Settings.preferences(this).unregisterOnSharedPreferenceChangeListener(layoutListener)
+        super.onDestroy()
     }
 
     /** 从系统设置回来、选输入法的弹窗关掉、从二级页回来：数据变了才重建，滚动位置保留。 */

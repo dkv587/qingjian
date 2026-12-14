@@ -140,10 +140,16 @@ class QingjianInputMethodService :
         }
     }
 
-    /** 设置页改了就重建键盘，开着键盘能马上看到。 */
-    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         contacts.sync()
-        if (!writingSettings) setInputView(onCreateInputView())
+        if (writingSettings) return@OnSharedPreferenceChangeListener
+        if (key == Settings.KEY_LAYOUT) {
+            // 只换键位。替换整个输入视图会丢失系统在输入法窗口内下发的导航按钮高度。
+            composer.layout = Settings.readLayout(prefs)
+            showKeyboard()
+        } else {
+            setInputView(onCreateInputView())
+        }
     }
 
     /** 通讯录里的名字（设置里开了才读）。 */

@@ -171,6 +171,11 @@ data class Settings(
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+        fun readLayout(prefs: SharedPreferences): Layout {
+            val name = prefs.getString(KEY_LAYOUT, null)
+            return Layout.entries.firstOrNull { it.name == name } ?: Layout.QWERTY
+        }
+
         /** 学习语言的代码（`en`…，`off` 不显示译词）；App 的生词本与统计页也按它。 */
         fun learningLanguage(context: Context): String =
             preferences(context).getString(KEY_LEARNING_LANGUAGE, null) ?: SettingChoices.defaultLearningLanguage
@@ -178,8 +183,7 @@ data class Settings(
         fun load(context: Context): Settings {
             val prefs = preferences(context)
             return Settings(
-                layout = Layout.entries.firstOrNull { it.name == prefs.getString(KEY_LAYOUT, null) }
-                    ?: Layout.QWERTY,
+                layout = readLayout(prefs),
                 heightPercent = prefs.getInt(KEY_HEIGHT, 100).coerceIn(HEIGHT_MIN, HEIGHT_MAX),
                 fullscreenAdapt = prefs.getBoolean(KEY_FULLSCREEN, true),
                 bottomLeft = BottomAction.of(prefs.getString(KEY_BOTTOM_LEFT, null), BottomAction.SWITCH_INPUT_METHOD),
