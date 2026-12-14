@@ -74,9 +74,11 @@ Rust 侧在本机就能测：`cargo test -p qingjian-android`。
 
 从 0.4.7 起还要恢复独立的清单签名私钥 `~/.android/qingjian-dkv587/update-ed25519.pem`，使用与密钥库相同的密码解密。对应的公钥 `scripts/update-public.pem` 随代码管理。签名使用 OpenSSL 3，默认路径为 `/opt/homebrew/opt/openssl@3/bin/openssl`，也可设置 `OPENSSL`。更换公钥前须安排旧版本的信任过渡。
 
-1. 修改 `scripts/release.sh` 的版本号和 `scripts/update-notes.txt`。在仓库根目录运行 `apps/android/scripts/release.sh` 本地构建，运行 `apps/android/scripts/publish.sh` 仅校验本地清单、签名、更新说明及 APK。
-2. 需要公开发布时，先将对应提交推送到独立仓库的 main。显式运行 `apps/android/scripts/publish.sh --publish` 才会使用 GitHub CLI 创建并公开 Release。该操作对所有人可见。脚本检查提交并重建正式包，创建 `fork-android-v<版本>` 草稿，上传后发布为 Latest，再从公开地址下载校验。出现中断先检查草稿或已发版本。
-3. 手机通过独立仓库 Latest 的固定名称获取清单。不要把其他产品的发布设为这个仓库的 Latest。发布附件使用 ASCII 文件名 `qingjian-<版本>-arm64.apk`，本地交付和应用内缓存仍叫「青简输入法.apk」。
+从 0.4.8 起独立版使用私人更新站，发布脚本不会向 GitHub 上传安装包或推送代码。
+
+1. 在 `apps/android/scripts/release.sh` 递增版本号，更新 `apps/android/scripts/update-notes.txt`。从仓库根运行 `apps/android/scripts/release-private.sh`，构建后上传并回读验证。每个版本只发布一次。
+2. 仅本地打包用 `apps/android/scripts/release.sh`。直接运行 `apps/android/scripts/publish.sh` 只做离线校验。上传中断后使用 `apps/android/scripts/publish.sh --publish` 续传现有文件。仅复验线上版本用 `apps/android/scripts/publish.sh --verify-online`。
+3. 两份独立凭据位于 `~/.android/qingjian-dkv587/`，`update-access.txt` 供下载，`update-publish.txt` 限发布机使用。文件权限 0600，需单独安全备份。部署与轮换见[私人更新站](../../docs/plan/android-online-update.md)。
 
 ## 约定
 

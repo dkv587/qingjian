@@ -1,0 +1,25 @@
+[Unit]
+Description=Qingjian private Android updates
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/qingjian-update/server
+EnvironmentFile=/opt/qingjian-update/auth.env
+DynamicUser=yes
+StateDirectory=qingjian-update
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=128M
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

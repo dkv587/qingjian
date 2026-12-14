@@ -1,0 +1,6 @@
+http://qingjian.dkv587.de {
+    redir https://qingjian.dkv587.de{uri} 308
+}
+qingjian.dkv587.de {
+    reverse_proxy 127.0.0.1:18447
+}

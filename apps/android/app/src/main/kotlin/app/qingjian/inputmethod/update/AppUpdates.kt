@@ -7,6 +7,7 @@ import android.os.Looper
 import android.util.Base64
 import app.qingjian.inputmethod.BuildConfig
 import app.qingjian.inputmethod.R
+import app.qingjian.inputmethod.cloud.SecretStore
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -32,6 +33,20 @@ internal object AppUpdates {
         private set
     var message = 0
         private set
+    val configured get() = prefs.contains("access")
+    private fun credential() = prefs.getString("access", null)?.let(SecretStore::open)
+
+    fun authorize(raw: String) {
+        if (busy) return
+        val code = raw.trim().lowercase()
+        if (!code.matches(Regex("[a-z0-9]{20}"))) {
+            message = R.string.update_bad_code
+            changed()
+            return
+        }
+        check(code)
+    }
+
     var automatic: Boolean
         get() = prefs.getBoolean("automatic", false)
         set(value) { prefs.edit().putBoolean("automatic", value).apply() }
@@ -58,21 +73,23 @@ internal object AppUpdates {
     private fun changed() = listeners.toList().forEach { it() }
 
     fun checkIfDue() {
-        if (!UpdateRelease.enabled || !automatic || busy) return
+        if (!UpdateRelease.enabled || !automatic || !configured || busy) return
         val elapsed = System.currentTimeMillis() - prefs.getLong("attempt", 0)
         if (elapsed !in 0 until DAY) check()
     }
 
-    fun check() {
+    fun check(newCode: String? = null) {
         if (busy) return
         prefs.edit().putLong("attempt", System.currentTimeMillis()).apply()
-        runJob(R.string.update_checking) { client ->
+        runJob(R.string.update_checking, newCode) { client ->
             val bytes = client.read(UpdateRelease.INDEX, UpdateRelease.MAX_INDEX)
             val signature = client.read(UpdateRelease.INDEX + ".sig", 64)
             val found = UpdateRelease.parse(bytes, signature).takeIf { it.newerThan(BuildConfig.VERSION_CODE) }
+            val sealed = newCode?.let(SecretStore::seal)
             val cached = Base64.encodeToString(signature + bytes, Base64.NO_WRAP)
             return@runJob {
                 if (release?.sha256 != found?.sha256) files.cleanup(null)
+                sealed?.let { prefs.edit().putString("access", it).apply() }
                 release = found
                 prefs.edit().putString("index", cached).putLong("saved", System.currentTimeMillis()).apply()
                 ready = found != null && files.apk.isFile
@@ -126,8 +143,8 @@ internal object AppUpdates {
         }
     }
 
-    private fun runJob(label: Int, task: (UpdateClient) -> (() -> Unit)) {
-        val client = UpdateClient()
+    private fun runJob(label: Int, code: String? = null, task: (UpdateClient) -> (() -> Unit)) {
+        val client = UpdateClient(code ?: credential())
         job = client
         message = label
         changed()
@@ -147,6 +164,7 @@ internal object AppUpdates {
                         if (!files.apk.isFile) ready = false
                         message = when (error) {
                             is CancellationException -> R.string.update_cancelled
+                            is UpdateClient.Unauthorized -> R.string.update_denied
                             is UpdateFiles.OutOfSpace -> R.string.download_error_storage
                             is FileNotFoundException -> if (checking) R.string.update_no_index else R.string.update_unavailable
                             is IOException -> R.string.update_network

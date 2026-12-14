@@ -6,7 +6,7 @@ import app.qingjian.inputmethod.core.Native
 import org.json.JSONObject
 import java.net.URL
 
-/** 仅在验签后读取字段。下载地址由固定仓库和受限的版本号拼出，清单不能指定外部 URL。 */
+/** 仅在验签后读取字段。下载地址由固定站点和受限的版本号拼出，清单不能指定外部 URL。 */
 internal class UpdateRelease private constructor(
     val version: String,
     val code: Int,
@@ -14,14 +14,14 @@ internal class UpdateRelease private constructor(
     val bytes: Long,
     val sha256: String,
 ) {
-    val url = "$RELEASES/download/fork-android-v$version/qingjian-$version-arm64.apk"
+    val url = "$RELEASES/qingjian-$version-arm64.apk"
 
     fun newerThan(installed: Int) = code > installed
 
     companion object {
         const val PACKAGE = "io.github.dkv587.qingjian"
-        const val RELEASES = "https://github.com/dkv587/qingjian/releases"
-        const val INDEX = "$RELEASES/latest/download/android-update.json"
+        const val RELEASES = "https://qingjian.dkv587.de"
+        const val INDEX = "$RELEASES/android-update.json"
         const val MAX_INDEX = 16 * 1024
 
         fun parse(data: ByteArray, signature: ByteArray): UpdateRelease {
@@ -60,7 +60,7 @@ internal class UpdateRelease private constructor(
 
         fun trusted(url: URL): Boolean =
             url.protocol == "https" && url.port in listOf(-1, 443) && url.userInfo == null &&
-                url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+                url.host == "qingjian.dkv587.de"
 
         val enabled = BuildConfig.APPLICATION_ID == PACKAGE && !BuildConfig.DEBUG
     }

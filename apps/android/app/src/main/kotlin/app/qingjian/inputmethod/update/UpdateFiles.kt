@@ -25,25 +25,36 @@ internal class UpdateFiles(private val context: Context) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException()
         checkSpace(dir.usableSpace, release.bytes)
         try {
-            client.fetch(release.url) { input ->
-                part.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    var percent = -1
-                    while (true) {
-                        client.ensureActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        require(total <= release.bytes)
-                        output.write(buffer, 0, count)
-                        val done = (total * 100 / release.bytes).toInt()
-                        if (percent != done) {
-                            percent = done
-                            progress(done)
+            val buffer = ByteArray(64 * 1024)
+            var percent = -1
+            var retries = 0
+            while (part.length() < release.bytes) {
+                val offset = part.length()
+                try {
+                    client.fetch(release.url, offset) { input ->
+                        java.io.FileOutputStream(part, true).buffered().use { output ->
+                            var total = offset
+                            while (true) {
+                                client.ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= release.bytes)
+                                output.write(buffer, 0, count)
+                                val done = (total * 100 / release.bytes).toInt()
+                                if (percent != done) {
+                                    percent = done
+                                    progress(done)
+                                }
+                            }
+                            if (total != release.bytes) throw java.io.EOFException()
                         }
                     }
-                    require(total == release.bytes)
+                } catch (error: IOException) {
+                    if (error is UpdateClient.Unauthorized || error is java.io.FileNotFoundException ||
+                        retries++ >= 2) throw error
+                    client.ensureActive()
+                    Thread.sleep(500L * retries)
                 }
             }
             verify(release, part)

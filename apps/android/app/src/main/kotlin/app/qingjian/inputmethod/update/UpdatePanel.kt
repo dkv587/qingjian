@@ -74,6 +74,11 @@ internal class UpdatePanel(private val activity: Activity, private val ui: Setti
             rows += ui.row(status.orEmpty(), null)
         } else {
             if (status != null && AppUpdates.message != R.string.update_current) rows += ui.row(status, null)
+            rows += ui.input(
+                R.string.update_code,
+                activity.getString(if (AppUpdates.configured) R.string.update_set else R.string.update_enter),
+                "", true, AppUpdates::authorize,
+            )
             if (release != null) {
                 if (AppUpdates.ready) {
                     if (allowed()) {
@@ -88,7 +93,7 @@ internal class UpdatePanel(private val activity: Activity, private val ui: Setti
                     rows += ui.action(R.string.update_download, null) { AppUpdates.download() }
                 }
             }
-            rows += ui.action(R.string.update_check, status.takeIf { AppUpdates.message == R.string.update_current }) {
+            if (AppUpdates.configured) rows += ui.action(R.string.update_check, status.takeIf { AppUpdates.message == R.string.update_current }) {
                 AppUpdates.check()
             }
             if (release != null || (status != null && AppUpdates.message != R.string.update_current)) {
@@ -97,7 +102,7 @@ internal class UpdatePanel(private val activity: Activity, private val ui: Setti
                 }
             }
         }
-        rows += ui.toggle(R.string.update_automatic, R.string.update_automatic_note, AppUpdates.automatic) {
+        if (AppUpdates.configured) rows += ui.toggle(R.string.update_automatic, R.string.update_automatic_note, AppUpdates.automatic) {
             AppUpdates.automatic = it
             if (it) AppUpdates.checkIfDue()
         }

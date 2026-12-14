@@ -23,6 +23,10 @@ target/
 *.jks
 *.keystore
 update-ed25519.pem
+update-access.txt
+update-publish.txt
+/apps/android/update-server/auth.env
+/apps/android/update-server/android-update
 storepass
 key.properties
 

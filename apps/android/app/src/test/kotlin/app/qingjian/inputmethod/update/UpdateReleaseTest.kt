@@ -25,7 +25,7 @@ class UpdateReleaseTest {
         assertTrue(target.newerThan(409))
         assertFalse(target.newerThan(410))
         assertFalse(target.newerThan(411))
-        assertEquals("https://github.com/dkv587/qingjian/releases/download/fork-android-v0.4.10/qingjian-0.4.10-arm64.apk", target.url)
+        assertEquals("https://qingjian.dkv587.de/qingjian-0.4.10-arm64.apk", target.url)
     }
 
     @Test fun rejectsOtherPackagesAndMalformedMetadata() {
@@ -39,8 +39,10 @@ class UpdateReleaseTest {
 
     @Test fun rejectsUntrustedRedirects() {
         assertTrue(UpdateRelease.trusted(URL(UpdateRelease.INDEX)))
-        assertTrue(UpdateRelease.trusted(URL("https://release-assets.githubusercontent.com/a")))
-        for (url in listOf("http://github.com/a", "https://github.com.bad.invalid", "https://user@github.com", "https://github.com:8443/a")) {
+        assertTrue(UpdateRelease.trusted(URL(release().url)))
+        for (url in listOf("https://github.com", "https://release-assets.githubusercontent.com/a",
+            "http://qingjian.dkv587.de", "https://qingjian.dkv587.de.bad.invalid",
+            "https://user@qingjian.dkv587.de", "https://qingjian.dkv587.de:8443/a")) {
             assertFalse(url, UpdateRelease.trusted(URL(url)))
         }
     }
