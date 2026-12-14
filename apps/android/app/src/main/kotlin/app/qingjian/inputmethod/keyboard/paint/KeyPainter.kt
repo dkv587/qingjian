@@ -9,6 +9,7 @@ import app.qingjian.inputmethod.keyboard.SideColumn
 import app.qingjian.inputmethod.keyboard.layout.Key
 import app.qingjian.inputmethod.keyboard.layout.KeySlot
 import app.qingjian.inputmethod.keyboard.layout.KeyboardMetrics
+import app.qingjian.inputmethod.keyboard.layout.LetterKeyStyle
 import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.theme.Palette
 
@@ -24,9 +25,23 @@ class KeyPainter(
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val bubble = RectF()
     private val clearRect = RectF()
-    private val nine = NineKeyPainter(palette, density, textScale)
+    private val letters = LetterKeyPainter(palette, density, textScale)
+    private val plate = RectF()
+    private var style: LetterKeyStyle? = null
+    private val nineKey get() = style == LetterKeyStyle.NINE
 
-    var nineKey = false
+    fun setLayout(rows: List<List<Key>>) {
+        style = LetterKeyStyle.of(rows)
+    }
+
+    // 仅收进画出来的键面。按下、上滑和长按仍用完整的键位边界。
+    private fun face(bounds: RectF): RectF {
+        val inset = style?.insetDp ?: return bounds
+        plate.set(bounds)
+        plate.inset(0f, inset * density)
+        return plate
+    }
+
     var shift = ShiftState.OFF
     var chinese = true
 
@@ -39,25 +54,21 @@ class KeyPainter(
 
     fun drawKey(canvas: Canvas, slot: KeySlot, down: Boolean) {
         val key = slot.key
-        val bounds = slot.bounds
+        val layout = style
+        val bounds = face(slot.bounds)
         val brand = key is Key.Enter
-        val switch = nineKey && (key is Key.Language || key is Key.NumberPage)
         drawPlate(
             canvas, bounds,
             when {
                 brand -> palette.brand
                 down && key == Key.Backspace -> palette.functionalKey
                 down || ((key == Key.Shift || (key as? Key.Letter)?.flickShift == true) && shift.on) -> palette.accent
-                switch && palette.dark -> palette.surface
+                nineKey && (key is Key.Language || key is Key.NumberPage) -> palette.surface
                 key.functional || (nineKey && key is Key.Text) -> palette.functionalKey
                 else -> palette.surface
             },
+            softShadow = layout != null,
         )
-        if (switch && !down) {
-            fill.color = palette.brand
-            fill.alpha = if (palette.dark) 64 else 34
-            canvas.drawRoundRect(bounds, metrics.radius, metrics.radius, fill)
-        }
         if (down && (brand || key == Key.Backspace)) {
             fill.color = PRESSED_SHADE
             canvas.drawRoundRect(bounds, metrics.radius, metrics.radius, fill)
@@ -77,7 +88,7 @@ class KeyPainter(
             label.isEmpty() ->
                 KeyIcons.draw(canvas, key, bounds.centerX(), bounds.centerY(), 24 * density, ink, shift)
 
-            nineKey -> nine.drawLabel(canvas, slot, label, languageHint)
+            layout != null -> letters.drawLabel(canvas, bounds, layout, key, label, languageHint)
 
             // 兼作大写的 `;`：上方小 Shift 图标（上滑出它），中间 `;`，下方韵母
             key is Key.Letter && key.flickShift -> {
@@ -177,11 +188,12 @@ class KeyPainter(
     /** 拼音列：一块圆角面板，项目竖排。 */
     fun drawSide(canvas: Canvas, side: SideColumn) {
         fill.color = palette.functionalKey
-        canvas.drawRoundRect(side.bounds, metrics.radius, metrics.radius, fill)
+        val bounds = face(side.bounds)
+        canvas.drawRoundRect(bounds, metrics.radius, metrics.radius, fill)
         canvas.save()
-        canvas.clipRect(side.bounds)
+        canvas.clipRect(bounds)
         if (nineKey) {
-            nine.drawSide(canvas, side)
+            letters.drawSide(canvas, side)
         } else {
             side.visibleItems { item, cy -> text(canvas, item, 17f, palette.text, side.bounds.centerX(), cy) }
         }
@@ -196,12 +208,16 @@ class KeyPainter(
         else -> key.label
     }
 
-    /** 带一像素底影的圆角面。 */
-    private fun drawPlate(canvas: Canvas, bounds: RectF, color: Int) {
+    /** 字母和九键的底影更浅，气泡沿用原来的阴影。 */
+    private fun drawPlate(canvas: Canvas, bounds: RectF, color: Int, softShadow: Boolean = false) {
         fill.color = palette.keyShadow
+        val offset = if (softShadow) {
+            fill.alpha = fill.alpha / 2
+            metrics.shadowOffset * 0.6f
+        } else metrics.shadowOffset
         canvas.drawRoundRect(
-            bounds.left, bounds.top + metrics.shadowOffset,
-            bounds.right, bounds.bottom + metrics.shadowOffset,
+            bounds.left, bounds.top + offset,
+            bounds.right, bounds.bottom + offset,
             metrics.radius, metrics.radius, fill,
         )
         fill.color = color

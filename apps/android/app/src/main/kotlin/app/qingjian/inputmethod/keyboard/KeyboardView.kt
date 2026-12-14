@@ -199,7 +199,7 @@ class KeyboardView(
     fun setRows(rows: List<List<Key>>, side: Boolean = false) {
         this.rows = rows
         this.side.enabled = side
-        painter.nineKey = rows.firstOrNull()?.firstOrNull() is Key.Digit
+        painter.setLayout(rows)
         pressed.clear()
         relayout()
     }
