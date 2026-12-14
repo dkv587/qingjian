@@ -34,6 +34,9 @@ impl Handle {
         let frame = operate(&mut self.session);
         if let Some(strip) = &mut self.strip {
             strip.show(&frame);
+            if self.session.keep_preedit_line() {
+                strip.reserve_preedit_line();
+            }
         }
         frame
     }

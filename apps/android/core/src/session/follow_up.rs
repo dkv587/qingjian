@@ -8,6 +8,11 @@ use crate::frame::{Frame, FrameCandidate};
 const FOLLOW_UP_COUNT: usize = 8;
 
 impl Session {
+    /// 关闭译词时，联想词要接在原候选行的位置。邮箱、算式等独立补全仍然居中。
+    pub(crate) fn keep_preedit_line(&self) -> bool {
+        self.hide_glosses && self.follow_up_at.is_some()
+    }
+
     /// 刚上屏了 `committed`、组句也结束了：把联想词接在 `frame` 的候选后面。开关关着、工具框开着、日语模式不给。
     pub(super) fn offer_follow_ups(&mut self, committed: &str, frame: &mut Frame) {
         if !self.follow_ups

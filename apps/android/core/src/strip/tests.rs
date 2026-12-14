@@ -208,13 +208,15 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
     )
     .unwrap();
     session.set_options(&options);
+    let mut follow_up = session.clear();
+    follow_up.candidates = vec![candidate("好", &[])];
     session.push('n');
-    let mut frame = session.push('i');
-    painter.show(&frame);
+    let frame = session.push('i');
     for theme in Theme::builtins() {
         for size in [0.88_f32, 1.0, 1.15, 1.3] {
             painter.set_appearance(theme.id(), size);
             for dark in [false, true] {
+                painter.show(&frame);
                 let meta = painter
                     .paint(Some(0), 4.0, dark, session.hide_glosses)
                     .unwrap();
@@ -228,12 +230,22 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
                     "{meta:?}"
                 );
                 assert_eq!(meta.preedit_edges.len(), frame.preedit.chars().count() + 1);
+
+                // 选词后只清掉拼音，候选格和展开箭头的位置不变。
+                painter.show(&follow_up);
+                painter.reserve_preedit_line();
+                let next = painter
+                    .paint(Some(0), 4.0, dark, session.hide_glosses)
+                    .unwrap();
+                assert!(next.on_board && next.preedit_edges.is_empty());
+                assert_eq!(next.candidates_top, meta.candidates_top, "{}", theme.id());
+                assert_eq!(next.hits[0].y, first.y);
+                assert_eq!(next.hits[0].height, first.height);
             }
         }
     }
-    // 选词后联想沿用底板色，整行可居中。
-    frame.preedit.clear();
-    painter.show(&frame);
+    // 独立补全不留拼音行，仍由壳居中。
+    painter.show(&follow_up);
     let next = painter
         .paint(Some(0), 4.0, false, session.hide_glosses)
         .unwrap();
@@ -241,8 +253,8 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
     assert_eq!(next.candidates_top, 0);
 
     // 带中文释义的英文补全保留译文行。
-    frame.candidates = vec![candidate("hi", &[(None, "你好", false)])];
-    painter.show(&frame);
+    follow_up.candidates = vec![candidate("hi", &[(None, "你好", false)])];
+    painter.show(&follow_up);
     assert!(
         !painter
             .paint(Some(0), 4.0, false, session.hide_glosses)

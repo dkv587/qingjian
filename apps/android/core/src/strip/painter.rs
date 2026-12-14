@@ -98,6 +98,11 @@ impl StripPainter {
         };
     }
 
+    /// 拼音和提示在主题里共用一行、同一字号。联想时留空提示行，沿用实际行高，不生成光标和拼音触点。
+    pub(crate) fn reserve_preedit_line(&mut self) {
+        self.content.status.get_or_insert_default();
+    }
+
     /// 画最新一帧。`scale` 是 dp → 像素的倍数（`displayMetrics.density`）。
     pub fn paint(
         &mut self,
