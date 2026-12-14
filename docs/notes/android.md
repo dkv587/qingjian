@@ -39,6 +39,8 @@
 
 ## 候选条
 
+- 学习语言为「不显示」且候选没有译文时，`StripPainter` 从当前主题派生底板同色的候选条，按深浅色缓存，换主题或字号时重建。上屏后的联想沿用底板色，整行居中。拼音、候选、点击区域一起布局，`StripMeta.on_board` 让壳省去横竖分隔线，展开箭头对齐首个候选格。开启学习但当前词没有译文时仍用原主题。
+
 - 由 Rust 渲染器（`qingjian-render` 的 `Layout::Strip`）按设置里的主题画成位图贴上（见下文「外观」），与桌面候选窗同一套主题；emoji 渲染器画不出（系统 emoji 是 COLRv1），壳在词的位置上补画；位图里 emoji 候选只用全角空格占位，渲染器也画得出彩色 emoji 时才不会叠成两份（#902，报在 Android 17 上）。
   真机结果见 [design/rendering.md](../design/rendering.md)「Android 候选条」。
 - 长按候选弹气泡：左右排开译词，滑到哪条抬手上屏，对应桌面端修饰键 + 数字。删得掉的候选（Core `CandidateKind::forgettable`）末尾多一项「删除」（`Session::forget`，对应桌面端 ⇧ + 数字），结果用 toast 提示；

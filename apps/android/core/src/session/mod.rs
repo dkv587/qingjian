@@ -65,6 +65,9 @@ pub struct Session {
     /// 挂着的学习语言释义表文件，变了就重挂；不翻译时为 `None`。
     glossary: Option<Mounted>,
 
+    /// 学习语言明确选了「不显示」，与某个词碰巧没有译文分开。
+    pub(crate) hide_glosses: bool,
+
     /// 这段组句的光标前后文，发云联想时用；见 [`Self::set_surrounding`]。
     surrounding: Option<SurroundingText>,
 
@@ -125,6 +128,7 @@ impl Session {
             traditional_variant: TraditionalVariant::Taiwan,
             dictionaries: Vec::new(),
             glossary: None,
+            hide_glosses: false,
             surrounding: None,
             sentence_at: None,
             tools_open: false,

@@ -1,6 +1,12 @@
 //! 候选条的画笔：记住最新一帧要显示的内容，壳要画时按宽度倍数与深浅色出一张位图。
 
-use qingjian_render::{FontLibrary, Frame as RenderFrame, Layout, Mode, Rendered, Renderer, Theme};
+use std::cell::OnceCell;
+
+use qingjian_render::{
+    Color, FontLibrary, Frame as RenderFrame, KeyboardColors, Layout, Mode, Rendered, Renderer,
+    Theme, ThemeError,
+};
+use serde_json::json;
 
 use super::{StripHit, StripMeta, has_emoji, preedit, rows};
 use crate::appearance;
@@ -16,6 +22,9 @@ pub struct StripPainter {
     light: Theme,
 
     dark: Theme,
+
+    /// 关译词后的浅、深色候选条。按需派生一次，打字时复用。
+    board_themes: [OnceCell<Option<Theme>>; 2],
 
     /// 字号档：候选字与译文一起的倍数，1 是主题自己的字号。
     text_scale: f32,
@@ -39,6 +48,7 @@ impl StripPainter {
             renderer,
             light: Theme::light().with_animations(false),
             dark: Theme::dark().with_animations(false),
+            board_themes: Default::default(),
             text_scale: 1.0,
             content: RenderFrame::default(),
             emoji: Vec::new(),
@@ -56,6 +66,7 @@ impl StripPainter {
         };
         self.light = sized(false);
         self.dark = sized(true);
+        self.board_themes = Default::default();
         self.text_scale = text_scale;
     }
 
@@ -93,9 +104,29 @@ impl StripPainter {
         highlighted: Option<usize>,
         scale: f32,
         dark: bool,
+        hide_glosses: bool,
     ) -> Result<StripMeta, AndroidError> {
         self.content.highlighted = highlighted.filter(|&i| i < self.content.rows.len());
         let theme = if dark { &self.dark } else { &self.light };
+        // 上屏后的联想也沿用底板色。英文补全等仍可能带中文释义，保留原来的译文行。
+        let plain = hide_glosses
+            && self
+                .content
+                .rows
+                .iter()
+                .all(|row| row.annotation.is_empty());
+        let board = if plain {
+            self.board_themes[usize::from(dark)]
+                .get_or_init(|| {
+                    board_theme(theme, dark, self.text_scale)
+                        .inspect_err(|error| tracing::warn!(%error, "候选条退回原主题"))
+                        .ok()
+                })
+                .as_ref()
+        } else {
+            None
+        };
+        let theme = board.unwrap_or(theme);
         let rendered = self
             .renderer
             .render(&self.content, Layout::Strip, theme, scale)?;
@@ -106,6 +137,7 @@ impl StripPainter {
             height: rendered.pixmap.height(),
             candidates_top: rendered.candidates_top(),
             background,
+            on_board: board.is_some(),
             hits: rendered
                 .hits
                 .iter()
@@ -142,4 +174,38 @@ impl StripPainter {
             None => false,
         }
     }
+}
+
+/// 复用主题的拼音、光标、候选格与点击区域。标准字号下拼音行 24dp，候选格 32dp。
+fn board_theme(base: &Theme, dark: bool, scale: f32) -> Result<Theme, ThemeError> {
+    let colors = KeyboardColors::of(base);
+    let hex = |c: Color| format!("#{:02x}{:02x}{:02x}{:02x}", c.r, c.g, c.b, c.a);
+    let lead = if colors.dark {
+        colors.brand.lerp(colors.on_brand, 0.48)
+    } else {
+        colors.brand
+    };
+    let spec = json!({
+        "extends": base.id(),
+        "variables": {
+            "surface": hex(colors.board), "accent": hex(colors.key), "gloss": hex(colors.text),
+            "hl_text": hex(lead), "hl_cloud": hex(lead), "hl_diff": base.variable("diff").map(hex)
+        },
+        "components": {
+            "strip_top": { "padding": [4, 8, 5, 8] },
+            "strip_cell": { "padding": [4.5, 11, 4.5, 11] }
+        },
+        "windows": { "strip": {
+            "padding": 0,
+            "children": [
+                { "type": "use", "component": "strip_top" },
+                { "type": "frame", "when": "candidates", "padding": [0, 6, 0, 6],
+                  "children": [{ "type": "repeat", "bind": "candidates", "component": "strip_cell" }] }
+            ]
+        } }
+    });
+    let theme = Theme::from_json(&spec.to_string(), dark)?;
+    Ok(theme
+        .with_text_sizes(appearance::text_sizes(base, scale))
+        .with_animations(false))
 }

@@ -183,3 +183,80 @@ fn pinned_syllables_are_their_own_underlined_segment() {
     );
     assert_eq!(preedit.text(), "开kai'fa");
 }
+
+#[test]
+fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
+    use qingjian_core::Engine;
+    use qingjian_core::dictionary::Dictionary;
+    use qingjian_render::{KeyboardColors, Theme};
+
+    use crate::{InputOptions, Session, appearance};
+
+    let Ok(mut painter) = StripPainter::new() else {
+        eprintln!("没有系统字体，跳过");
+        return;
+    };
+    let engine = Engine::new(Dictionary::parse("你\tni\t9000\n").unwrap());
+    let mut session = Session::new(
+        engine,
+        Default::default(),
+        Default::default(),
+        Default::default(),
+    );
+    let mut options: InputOptions = serde_json::from_str(
+        r#"{"full_width_punctuation":true,"english_in_chinese":false,"chinese_first":true,"learning_language":"off"}"#,
+    )
+    .unwrap();
+    session.set_options(&options);
+    session.push('n');
+    let mut frame = session.push('i');
+    painter.show(&frame);
+    for theme in Theme::builtins() {
+        for size in [0.88_f32, 1.0, 1.15, 1.3] {
+            painter.set_appearance(theme.id(), size);
+            for dark in [false, true] {
+                let meta = painter
+                    .paint(Some(0), 4.0, dark, session.hide_glosses)
+                    .unwrap();
+                let colors = KeyboardColors::of(&theme.with_dark(dark));
+                assert!(meta.on_board, "{}", theme.id());
+                assert_eq!(meta.background, appearance::argb(colors.board));
+                let first = &meta.hits[0];
+                assert!(first.y - meta.preedit_bottom >= 16.0, "{meta:?}");
+                assert!(
+                    first.y + first.height <= 62.0 * size.max(1.0) * 4.0,
+                    "{meta:?}"
+                );
+                assert_eq!(meta.preedit_edges.len(), frame.preedit.chars().count() + 1);
+            }
+        }
+    }
+    // 选词后联想沿用底板色，整行可居中。
+    frame.preedit.clear();
+    painter.show(&frame);
+    let next = painter
+        .paint(Some(0), 4.0, false, session.hide_glosses)
+        .unwrap();
+    assert!(next.on_board);
+    assert_eq!(next.candidates_top, 0);
+
+    // 带中文释义的英文补全保留译文行。
+    frame.candidates = vec![candidate("hi", &[(None, "你好", false)])];
+    painter.show(&frame);
+    assert!(
+        !painter
+            .paint(Some(0), 4.0, false, session.hide_glosses)
+            .unwrap()
+            .on_board
+    );
+
+    // 切回英语，即使没有安装释义表，也不套用关闭学习时的样式。
+    options.learning_language = "en".into();
+    painter.show(&session.set_options(&options));
+    assert!(
+        !painter
+            .paint(Some(0), 4.0, false, session.hide_glosses)
+            .unwrap()
+            .on_board
+    );
+}

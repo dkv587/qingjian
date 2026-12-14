@@ -23,7 +23,9 @@ impl Session {
         self.engine
             .set_english_min_position(options.english_min_position);
         self.engine.set_chinese_first(options.chinese_first);
-        self.set_learning_language(options.learning_language());
+        let language = options.learning_language();
+        self.hide_glosses = language.is_none();
+        self.set_learning_language(language);
         self.engine.set_learning(options.learning);
         self.engine
             .set_auto_phrase(options.auto_phrase, options.auto_phrase_max_chars);

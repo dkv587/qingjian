@@ -35,8 +35,14 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, t
     /** 主题底色；还没画过为透明。 */
     val background: Int get() = image?.background ?: 0
 
-    /** 拼音行与候选行的分界（位图像素）。 */
-    val candidatesTop: Int get() = image?.candidatesTop ?: 0
+    /** 关译词时与键盘共用底板，展开箭头对齐候选格。 */
+    val onBoard: Boolean get() = image?.onBoard == true
+    val expandCenter: Float
+        get() {
+            val top = image?.candidatesTop ?: 0
+            if (onBoard && top > 0) image?.hits?.firstOrNull()?.let { return it.rect.centerY() }
+            return (top + barHeight) / 2f
+        }
 
     /** 位图宽（像素），比视口宽时可以横向滚动。 */
     val contentWidth: Float get() = image?.bitmap?.width?.toFloat() ?: 0f

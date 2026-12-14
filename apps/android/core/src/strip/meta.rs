@@ -17,6 +17,9 @@ pub struct StripMeta {
     /// 主题的底色（ARGB），位图没铺满的地方壳用它填。
     pub background: u32,
 
+    /// 拼音与候选直接铺在键盘底板上，壳不再画分隔线。
+    pub on_board: bool,
+
     /// 可点区域，译文在前（先命中）。
     pub hits: Vec<StripHit>,
 

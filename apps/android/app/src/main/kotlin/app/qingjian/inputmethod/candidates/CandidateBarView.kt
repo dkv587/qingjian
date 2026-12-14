@@ -222,10 +222,13 @@ class CandidateBarView(
         undoShown -> toolbar.draw(canvas, width, undo = true)
         strip.isEmpty && notice != null -> toolbar.drawNotice(canvas, width, notice!!.first)
         strip.isEmpty -> toolbar.draw(canvas, width, showTools = !toolsReplaced)
-        else -> {
-            strip.draw(canvas, scrollX, stripWidth)
-            if (expandable) drawExpand(canvas)
-            // 候选条与键盘之间一道细线，分出层次；滚动时线不跟着走
+        else -> drawCandidates(canvas)
+    }
+
+    private fun drawCandidates(canvas: Canvas) {
+        strip.draw(canvas, scrollX, stripWidth)
+        if (expandable) drawExpand(canvas)
+        if (!strip.onBoard) {
             canvas.drawRect(scrollX.toFloat(), height - divider.strokeWidth, scrollX + width.toFloat(), height.toFloat(), divider)
         }
     }
@@ -245,13 +248,15 @@ class CandidateBarView(
         }
     }
 
-    /** 钉在右端的 ⌄：与候选行同一高度居中，左边一道短竖线隔开。 */
+    /** 钉在右端的 ⌄，与底板连成一片时对齐候选格，不画分隔线。 */
     private fun drawExpand(canvas: Canvas) {
         val left = scrollX + stripWidth.toFloat()
         expandFill.color = strip.background
         canvas.drawRect(left, 0f, scrollX + width.toFloat(), height.toFloat(), expandFill)
-        val cy = (strip.candidatesTop + height) / 2f
-        canvas.drawRect(left, cy - 12 * density, left + divider.strokeWidth, cy + 12 * density, divider)
+        val cy = strip.expandCenter
+        if (!strip.onBoard) {
+            canvas.drawRect(left, cy - 12 * density, left + divider.strokeWidth, cy + 12 * density, divider)
+        }
         PanelIcons.draw(canvas, PanelIcons.Icon.EXPAND, left + expandSlot / 2, cy, 24 * density, expandIcon)
     }
 

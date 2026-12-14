@@ -15,6 +15,7 @@ class StripImage(
     val candidatesTop: Int,
     /** 主题底色（ARGB），位图没铺满的地方用它填。 */
     val background: Int,
+    val onBoard: Boolean,
     val hits: List<StripHit>,
     val emoji: Set<Int>,
     /** 拼音行上各字之间那道缝的 x，第 i 个是第 i 个字之前；没有拼音行时为空。 */
@@ -53,6 +54,7 @@ class StripImage(
                 bitmap = bitmap,
                 candidatesTop = meta.getInt("candidates_top"),
                 background = meta.getLong("background").toInt(),
+                onBoard = meta.getBoolean("on_board"),
                 hits = List(hits.length()) { i ->
                     val hit = hits.getJSONObject(i)
                     val x = hit.getDouble("x").toFloat()
