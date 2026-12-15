@@ -11,16 +11,16 @@ internal class ToolbarLayout(
     edge: Float,
     private val count: Int,
     val mode: HandMode = HandMode.STANDARD,
+    val controlsWidth: Int = 0,
 ) {
-    private val space = (width - 2 * edge).coerceAtLeast(0f)
-    // 小窗里减少同屏数量，避免把圆钮和触摸范围一起挤小。
-    private val capacity = (space / (38f * density)).toInt().coerceIn(1, 5)
-    // 保留原有可见数量与格宽，靠边的一颗工具与固定钮之间也只隔一个中心距。
+    // 两个固定钮中心之间放 n 个工具，需要 n + 1 段间距。横屏先扣除布局和悬浮按钮。
+    private val space = (width - edge - controlsWidth).coerceAtLeast(0f)
+    private val capacity = ((space / (38f * density)).toInt() - 1).coerceAtLeast(1)
     private val visible = minOf(count, capacity)
-    private val slot = minOf(42f * density, space / visible.coerceAtLeast(1))
+    private val slot = minOf(42f * density, space / (visible + 1))
     private val span = slot * visible
     private val inset = (edge + slot) / 2f
-    val left = if (mode == HandMode.LEFT) inset else width - inset - span
+    val left = if (mode == HandMode.LEFT) inset + controlsWidth else width - inset - span
     val right = left + span
     val diameter = minOf(32f * density, (slot - 4f * density).coerceAtLeast(0f))
     val maxOffset = (count - capacity).coerceAtLeast(0) * slot

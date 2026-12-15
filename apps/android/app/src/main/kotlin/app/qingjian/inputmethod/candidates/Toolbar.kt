@@ -24,6 +24,7 @@ class Toolbar(
 ) {
     private val logo = context.getDrawable(R.drawable.ic_brand)
     var handMode = HandMode.STANDARD
+    var controlsWidth = 0
     val edgeWidth = 62f * density
     private val logoSlot = edgeWidth
     private val hideSlot = edgeWidth
@@ -43,8 +44,8 @@ class Toolbar(
     private fun middleWidth(viewWidth: Int) = viewWidth - logoSlot - hideSlot
 
     private fun layoutFor(width: Int): ToolbarLayout {
-        if (layout.width != width || layout.mode != handMode) {
-            layout = ToolbarLayout(width, density, edgeWidth, tools.size, handMode)
+        if (layout.width != width || layout.mode != handMode || layout.controlsWidth != controlsWidth) {
+            layout = ToolbarLayout(width, density, edgeWidth, tools.size, handMode, controlsWidth)
             offset = layout.snapped(offset)
         }
         return layout

@@ -5,6 +5,7 @@ package app.qingjian.inputmethod.candidates
 import app.qingjian.inputmethod.keyboard.hand.HandMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolbarLayoutTest {
@@ -19,17 +20,48 @@ class ToolbarLayoutTest {
     }
 
     @Test fun standardAndRightStayBesideHideEvenWhenScrolling() {
-        for (width in listOf(360, 720)) {
+        for ((width, visible) in listOf(360 to 6, 720 to 8)) {
             for (mode in listOf(HandMode.STANDARD, HandMode.RIGHT)) {
                 val row = ToolbarLayout(width, 1f, 62f, 8, mode)
                 assertEquals(32f, row.diameter, 0f)
                 assertEquals(42f, row.center(1, 0f) - row.center(0, 0f), 0.01f)
-                assertEquals(width - 31f - 42f, row.center(4, 0f), 0.01f)
+                assertEquals(width - 31f - 42f, row.center(visible - 1, 0f), 0.01f)
                 assertEquals(width - 31f - 42f, row.center(7, row.maxOffset), 0.01f)
-                assertNull(row.indexAt(row.center(5, 0f), 0f))
-                assertNull(row.indexAt(row.center(2, row.maxOffset), row.maxOffset))
+                assertEquals((8 - visible) * 42f, row.maxOffset, 0.01f)
+                assertNull(row.indexAt(row.center(visible, 0f), 0f))
+                assertNull(row.indexAt(row.center(7 - visible, row.maxOffset), row.maxOffset))
             }
         }
+    }
+
+    @Test fun sixthToolFitsWithoutMovingOrShrinkingExistingTools() {
+        val five = ToolbarLayout(1440, 4f, 248f, 5)
+        val six = ToolbarLayout(1440, 4f, 248f, 6)
+        assertEquals(0f, six.maxOffset, 0f)
+        assertEquals(128f, six.diameter, 0f)
+        for (i in 0..4) assertEquals(five.center(i, 0f), six.center(i + 1, 0f), 0f)
+        assertEquals(0, six.indexAt(308f, 0f))
+        assertEquals(5, six.indexAt(1148f, 0f))
+    }
+
+    @Test fun capacityGrowsWithTheSpaceBetweenFixedButtons() {
+        for (width in listOf(252, 281, 320, 328, 360, 366, 392, 412, 600, 720)) {
+            val capacity = (width - 62) / 38 - 1
+            val row = ToolbarLayout(width, 1f, 62f, capacity)
+            assertEquals(0f, row.maxOffset, 0f)
+            assertTrue(row.center(0, 0f) >= 31f + 38f - 0.01f)
+            assertTrue(row.center(capacity - 1, 0f) <= width - 31f - 38f + 0.01f)
+            assertTrue(ToolbarLayout(width, 1f, 62f, capacity + 1).maxOffset > 0f)
+        }
+    }
+
+    @Test fun landscapeLeavesRoomForTheLayoutAndFloatingControls() {
+        val row = ToolbarLayout(490, 1f, 62f, 10, controlsWidth = 84)
+        assertTrue(row.left - 84f >= 50f)
+        assertEquals(7, row.indexAt(row.right - 1, 0f))
+        assertEquals(9, row.indexAt(row.right - 1, row.maxOffset))
+        assertNull(row.indexAt(row.left - 21f, 0f))
+        assertEquals(0f, ToolbarLayout(490, 1f, 62f, 10).maxOffset, 0f)
     }
 
     @Test fun switchingHandsMirrorsPlacementButKeepsToolOrder() {

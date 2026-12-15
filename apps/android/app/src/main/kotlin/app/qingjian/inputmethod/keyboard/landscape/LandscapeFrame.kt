@@ -104,7 +104,7 @@ internal class LandscapeFrame(
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val y = toolbar.measuredHeight
         toolbar.layout(inset, 0, inset + toolbar.measuredWidth, y)
-        var x = if (toolsVisible) inset + bar.toolsStart.toInt() - controls else toolbar.right
+        var x = if (toolsVisible) inset + bar.toolsStart(controls).toInt() - controls else toolbar.right
         if (mode.visibility == VISIBLE) {
             mode.layout(x, 0, x + dp(42), y)
             x += dp(42)

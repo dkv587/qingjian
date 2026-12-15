@@ -124,7 +124,14 @@ class CandidateBarView(
         invalidate()
     }
 
-    val toolsStart: Float get() = toolbar.toolsStart(width)
+    internal fun toolsStart(controlsWidth: Int): Float {
+        if (toolbar.controlsWidth != controlsWidth) {
+            toolbar.controlsWidth = controlsWidth
+            invalidate()
+        }
+        return toolbar.toolsStart(width)
+    }
+
     val toolbarEdgeWidth: Int get() = toolbar.edgeWidth.toInt()
     var onToolbarStateChanged: (() -> Unit)? = null
     var toolsReplaced: Boolean = false
