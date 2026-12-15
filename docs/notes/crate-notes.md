@@ -526,6 +526,6 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 
 中文拼音的完整组句留在候选条。各布局的 `Frame.preedit_pinned` 起点都用 Unicode 码点数标出已选词与剩余拼音的分界，Android 仅将分界前的文字作为组合文字交给输入框。
 
-工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。候选和上屏联想的标准字号均为 18 点，行高 23 点。`Renderer::render_strip` 传出正文排版位置和配色，Android 用系统字体绘制。含汉字的候选与展开面板共用 `withCandidateStyle`，只在绘制时调整字高和笔画。上屏联想按主题和字号保留原拼音行高度，详见[候选条](android.md#候选条)。
+工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。候选和上屏联想的标准字号均为 18 点，行高 23 点。`Renderer::render_strip` 传出正文排版位置和配色，Android 用系统字体绘制。含汉字的候选与展开面板共用 `withCandidateStyle`，保留系统字体的原始字高，仅在绘制时加描边。上屏联想按主题和字号保留原拼音行高度，详见[候选条](android.md#候选条)。
 
 屏幕工具栏的复制验证码与系统自动填充使用 `InlineSuggestionsHost`：中间区域横向滚动，两端入口由 `Toolbar` 保留；胶囊高 40dp、宽至多 240dp，远端 Surface 单独裁剪。详见 [内联自动填充](android.md#内联自动填充)。

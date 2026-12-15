@@ -113,7 +113,7 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
         val x = word.x - minOf(width, limit) / 2
         val cy = word.y + shift
         val baseline = cy - (paint.ascent() + paint.descent()) / 2
-        canvas.withCandidateStyle(text, cy, paint) {
+        paint.withCandidateStyle(text) {
             drawRuns(canvas, word, text, x, baseline)
         }
     }

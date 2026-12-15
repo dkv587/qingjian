@@ -222,7 +222,7 @@ class CandidateGrid(
         val room = (maxWidth - icon).coerceAtLeast(1f)
         val text = TextUtils.ellipsize(candidate.text, wordPaint, room, TextUtils.TruncateAt.END).toString()
         wordPaint.color = color
-        canvas.withCandidateStyle(text, y, wordPaint) {
+        wordPaint.withCandidateStyle(text) {
             val baseline = y - (wordPaint.descent() + wordPaint.ascent()) / 2
             canvas.drawText(text, cx + icon / 2, baseline, wordPaint)
         }
