@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.text.TextPaint
 import android.text.TextUtils
 import app.qingjian.inputmethod.R
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 import app.qingjian.inputmethod.settings.ToolbarTool
@@ -22,7 +23,7 @@ class Toolbar(
     private val tools: List<ToolbarTool>,
 ) {
     private val logo = context.getDrawable(R.drawable.ic_brand)
-    var oneHanded = false
+    var handMode = HandMode.STANDARD
     val edgeWidth = 62f * density
     private val logoSlot = edgeWidth
     private val hideSlot = edgeWidth
@@ -42,8 +43,8 @@ class Toolbar(
     private fun middleWidth(viewWidth: Int) = viewWidth - logoSlot - hideSlot
 
     private fun layoutFor(width: Int): ToolbarLayout {
-        if (layout.width != width) {
-            layout = ToolbarLayout(width, density, edgeWidth, tools.size)
+        if (layout.width != width || layout.mode != handMode) {
+            layout = ToolbarLayout(width, density, edgeWidth, tools.size, handMode)
             offset = layout.snapped(offset)
         }
         return layout
@@ -139,7 +140,7 @@ class Toolbar(
             else -> 0.625f
         }
         PanelIcons.draw(canvas, icon, x, y, diameter * size, stroke)
-        if (icon == Icon.ONE_HAND && oneHanded) {
+        if (icon == Icon.ONE_HAND && handMode != HandMode.STANDARD) {
             val bx = x - radius * 0.62f
             val by = y + radius * 0.62f
             card.color = palette.brand

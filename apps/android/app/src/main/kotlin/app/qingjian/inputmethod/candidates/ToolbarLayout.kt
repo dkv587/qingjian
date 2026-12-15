@@ -2,6 +2,7 @@
 
 package app.qingjian.inputmethod.candidates
 
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import kotlin.math.roundToInt
 
 internal class ToolbarLayout(
@@ -9,15 +10,17 @@ internal class ToolbarLayout(
     density: Float,
     edge: Float,
     private val count: Int,
+    val mode: HandMode = HandMode.STANDARD,
 ) {
     private val space = (width - 2 * edge).coerceAtLeast(0f)
     // 小窗里减少同屏数量，避免把圆钮和触摸范围一起挤小。
     private val capacity = (space / (38f * density)).toInt().coerceIn(1, 5)
-    // 32 dp 圆钮之间最多留 10 dp。满排居中，少量工具仍靠右；裁剪和点击都限在这一排内。
+    // 保留原有可见数量与格宽，靠边的一颗工具与固定钮之间也只隔一个中心距。
     private val visible = minOf(count, capacity)
     private val slot = minOf(42f * density, space / visible.coerceAtLeast(1))
     private val span = slot * visible
-    val left = if (count < capacity) width - edge - span else (width - span) / 2f
+    private val inset = (edge + slot) / 2f
+    val left = if (mode == HandMode.LEFT) inset else width - inset - span
     val right = left + span
     val diameter = minOf(32f * density, (slot - 4f * density).coerceAtLeast(0f))
     val maxOffset = (count - capacity).coerceAtLeast(0) * slot

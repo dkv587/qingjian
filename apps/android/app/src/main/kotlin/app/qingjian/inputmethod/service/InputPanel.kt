@@ -61,7 +61,7 @@ class InputPanel(
     val bar = CandidateBarView(
         context, palette, settings.textSize.scale, stripSource,
         if (floating) settings.toolbar - ToolbarTool.ONE_HAND else settings.toolbar, barListener,
-    ).apply { setOneHanded(settings.handMode != HandMode.STANDARD) }
+    ).apply { setHandMode(if (floating) HandMode.STANDARD else settings.handMode) }
 
     /** Android 11 自动填充服务交给输入法的建议，内容由系统托管。 */
     val inlineSuggestions = InlineSuggestionsHost(context, palette)
@@ -147,7 +147,7 @@ class InputPanel(
     fun updateHand(mode: HandMode, percent: Int) {
         if (mode != settings.handMode) finishAdjustment()
         settings = settings.copy(handMode = mode, handWidth = percent)
-        bar.setOneHanded(mode != HandMode.STANDARD)
+        if (!floating) bar.setHandMode(mode)
         handFrame?.update(mode, percent)
     }
 

@@ -11,6 +11,7 @@ import android.widget.OverScroller
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.keyboard.Haptics
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.popup.ChoicePopup
 import app.qingjian.inputmethod.settings.ToolbarTool
@@ -105,8 +106,9 @@ class CandidateBarView(
 
     /** 中间的系统建议只在工具栏状态出现，不盖住组句、提示和高度手柄。 */
     val acceptsSuggestions: Boolean get() = toolbarShown
-    fun setOneHanded(enabled: Boolean) {
-        toolbar.oneHanded = enabled
+
+    fun setHandMode(mode: HandMode) {
+        toolbar.handMode = mode
         invalidate()
     }
 
@@ -330,14 +332,13 @@ class CandidateBarView(
             action()
             return
         }
+        // 靠边的工具和固定钮以两者的中线分界，优先命中工具格。
+        val tool = if (toolsReplaced) null else toolbar.toolAt(x, width)
         when {
+            tool == ToolbarTool.RESIZE -> resizing = true
+            tool != null -> listener.onToolbar(tool)
             toolbar.onLogo(x) -> listener.openFunctions()
             toolbar.onHide(x, width) -> listener.hideKeyboard()
-            !toolsReplaced -> when (val tool = toolbar.toolAt(x, width)) {
-                null -> Unit
-                ToolbarTool.RESIZE -> resizing = true
-                else -> listener.onToolbar(tool)
-            }
         }
     }
 
