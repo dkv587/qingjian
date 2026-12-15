@@ -16,7 +16,7 @@ import app.qingjian.inputmethod.panel.base.PanelIcons
 class CandidateStrip(private val density: Float, private val barHeight: Float, textScale: Float, markColor: Int) {
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = markColor }
     private val emojiPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).also {
-        it.textSize = 19f * density * textScale
+        it.textSize = 18f * density * textScale
         it.textAlign = Paint.Align.CENTER
     }
     private val fill = Paint()

@@ -603,7 +603,7 @@ impl Theme {
     }
 
     /// 节点里的 `font`：样式名，或在样式上改字号 / 字重。
-    /// 在样式上写死的字号也按设置里那个样式的比例缩放（手机候选条在 `candidate` 上写 19 点，用户调大候选字号时它跟着大）。
+    /// 在样式上写死的字号也按设置里那个样式的比例缩放（手机候选条在 `candidate` 上写 18 点，用户调大候选字号时它跟着大）。
     pub(crate) fn font_ref(&self, font: &FontRef) -> FontSpec {
         let Some(name) = font.base() else {
             return font.apply(FALLBACK_FONT);
@@ -768,10 +768,10 @@ mod tests {
         assert_eq!(sized.with_dark(true).font("candidate").size, 26.0);
         // 在样式上写死的字号（手机候选条）按同一比例缩放
         let inline: FontRef =
-            serde_json::from_str(r#"{ "base": "candidate", "size": 19, "line_height": 23 }"#)
+            serde_json::from_str(r#"{ "base": "candidate", "size": 18, "line_height": 23 }"#)
                 .unwrap();
-        assert_eq!(theme.font_ref(&inline).size, 19.0);
-        assert_eq!(sized.font_ref(&inline).size, 19.0 * ratio);
+        assert_eq!(theme.font_ref(&inline).size, 18.0);
+        assert_eq!(sized.font_ref(&inline).size, 18.0 * ratio);
         assert_eq!(sized.font_ref(&inline).line_height, 23.0 * ratio);
         // 不是正数当没填
         assert_eq!(TextSizes::new(-1.0, f32::NAN), TextSizes::default());
