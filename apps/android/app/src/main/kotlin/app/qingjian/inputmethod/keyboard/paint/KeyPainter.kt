@@ -1,6 +1,8 @@
 package app.qingjian.inputmethod.keyboard.paint
 
+import android.content.Context
 import android.graphics.Canvas
+import app.qingjian.inputmethod.R
 import android.graphics.Paint
 import android.graphics.Color
 import android.graphics.RectF
@@ -15,11 +17,17 @@ import app.qingjian.inputmethod.theme.Palette
 
 /** 画键与按键气泡。 */
 class KeyPainter(
+    context: Context,
     private val palette: Palette,
     private val metrics: KeyboardMetrics,
     /** 键面字号档的倍数（键盘设置「键面字号」），键上的主字与气泡一起缩放。 */
     private val textScale: Float,
+    private val mist: Boolean,
 ) {
+    var composing = false
+    private val confirm = context.getString(R.string.mist_confirm)
+    private val newline = context.getString(R.string.mist_enter)
+    private val pinyin = context.getString(R.string.mist_pinyin)
     private val density = metrics.density
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -56,11 +64,13 @@ class KeyPainter(
         val key = slot.key
         val layout = style
         val bounds = face(slot.bounds)
-        val brand = key is Key.Enter
+        val neutral = key is Key.Enter && mist && (enterLabel == null || composing)
+        val brand = key is Key.Enter && !neutral
         drawPlate(
             canvas, bounds,
             when {
                 brand -> palette.brand
+                neutral && !down -> palette.functionalKey
                 down && key == Key.Backspace -> palette.functionalKey
                 down || ((key == Key.Shift || (key as? Key.Letter)?.flickShift == true) && shift.on) -> palette.accent
                 nineKey && (key is Key.Language || key is Key.NumberPage) -> palette.surface
@@ -88,6 +98,7 @@ class KeyPainter(
             label.isEmpty() ->
                 KeyIcons.draw(canvas, key, bounds.centerX(), bounds.centerY(), 24 * density, ink, shift)
 
+            neutral -> fitted(canvas, label, 15f, palette.text, bounds.centerX(), bounds.centerY(), bounds.width() - density * 5)
             layout != null -> letters.drawLabel(canvas, bounds, layout, key, label, languageHint)
 
             // 兼作大写的 `;`：上方小 Shift 图标（上滑出它），中间 `;`，下方韵母
@@ -203,8 +214,13 @@ class KeyPainter(
     private fun label(key: Key) = when (key) {
         // 中文键盘一律画大写；英文跟着 Shift
         is Key.Letter -> if (shift.on || chinese) key.label.uppercase() else key.label
-        is Key.Language -> languageLabel
-        is Key.Enter -> enterLabel.orEmpty()
+        is Key.Language -> if (mist && nineKey && chinese) pinyin else languageLabel
+        is Key.Digit -> if (key.symbolsWhenIdle && !composing) "@#" else key.label
+        is Key.Enter -> when {
+            mist && composing -> confirm
+            mist -> enterLabel ?: newline
+            else -> enterLabel.orEmpty()
+        }
         else -> key.label
     }
 
@@ -212,7 +228,7 @@ class KeyPainter(
     private fun drawPlate(canvas: Canvas, bounds: RectF, color: Int, softShadow: Boolean = false) {
         fill.color = palette.keyShadow
         val offset = if (softShadow) {
-            fill.alpha = fill.alpha / 2
+            fill.alpha = fill.alpha / if (mist) 5 else 2
             metrics.shadowOffset * 0.6f
         } else metrics.shadowOffset
         canvas.drawRoundRect(

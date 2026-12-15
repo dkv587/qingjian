@@ -104,8 +104,8 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 上次点 Shift 的时刻，两次点得够近就锁定。 */
     private var lastShiftTap = 0L
 
-    /** 键盘停在哪一页：字母、常用符号页（英文 !?#）、数字键盘（123）。 */
-    enum class Page { LETTERS, SYMBOLS, NUMBERS }
+    /** 键盘停在哪一页：字母或数字键盘（123）。 */
+    enum class Page { LETTERS, NUMBERS }
 
     var page = Page.LETTERS
         private set
@@ -224,6 +224,7 @@ class Composer(private val engine: Engine, private val host: Host) {
                 if (engine.ready && !directInput) apply(engine.push(key.code.code)) else commit(key.label)
 
             is Key.Digit -> when {
+                key.symbolsWhenIdle && !composing -> host.openSymbolPanel()
                 !engine.ready -> Unit
                 key.digit != SEPARATOR_DIGIT -> apply(engine.push(key.digit.code))
                 // 分词键只在组句中有意义
@@ -297,11 +298,10 @@ class Composer(private val engine: Engine, private val host: Host) {
                 host.openSymbolPanel()
             }
 
-            is Key.SymbolPage, is Key.NumberPage, is Key.Letters -> {
+            is Key.NumberPage, is Key.Letters -> {
                 // 算式里换去数字键盘接着打，不顶首选
                 if (composing && !expression) selectFirst()
                 page = when (key) {
-                    is Key.SymbolPage -> Page.SYMBOLS
                     is Key.NumberPage -> Page.NUMBERS
                     else -> Page.LETTERS
                 }

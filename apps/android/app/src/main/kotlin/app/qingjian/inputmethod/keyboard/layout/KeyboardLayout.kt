@@ -55,11 +55,11 @@ object KeyboardLayout {
         Key.Enter(),
     )
 
-    /** 中文底排：「符」进分类符号面板；英文底排：「!?#」进常用符号页；「123」都进数字键盘。 */
+    /** 中文底排：「符」进分类符号面板；英文底排：「!?#」进同一面板；「123」都进数字键盘。 */
     private fun lettersBottom(chinese: Boolean, fullWidth: Boolean = true) = if (chinese) {
         bottomRow(Key.Symbols("符", 1.25f), Key.NumberPage("123"), chinese = true, fullWidth)
     } else {
-        bottomRow(Key.SymbolPage("!?#", 1.25f), Key.NumberPage("123"), chinese = false)
+        bottomRow(Key.Symbols("!?#", 1.25f), Key.NumberPage("123"), chinese = false)
     }
 
     fun qwerty(chinese: Boolean, japanese: Boolean = false, fullWidth: Boolean = true): List<List<Key>> = if (japanese) {
@@ -81,7 +81,7 @@ object KeyboardLayout {
         letters("qwertyuiop", TOP_HINTS),
         letters("asdfghjkl", MIDDLE_HINTS_JA) + Key.Text("ー"),
         listOf(Key.Shift) + letters("zxcvbnm", BOTTOM_HINTS_JA) + Key.Backspace,
-        listOf(Key.SymbolPage("!?#", 1.25f), Key.NumberPage("123"), Key.Text("、"), Key.Space(), Key.Text("。"), Key.Language(), Key.Enter()),
+        listOf(Key.Symbols("!?#", 1.25f), Key.NumberPage("123"), Key.Text("、"), Key.Space(), Key.Text("。"), Key.Language(), Key.Enter()),
     )
 
     /**
@@ -118,16 +118,19 @@ object KeyboardLayout {
     private const val NINE_SWITCH_WIDTH = 1.35f
 
     /** 九宫格：底排不放逗号句号（左侧拼音列里有，#905），空出的宽度给空格。 */
-    fun nineKey(symbols: String): List<List<Key>> = listOf(
-        listOf(Key.Digit('1', "分词"), Key.Digit('2', "ABC"), Key.Digit('3', "DEF"), Key.Backspace),
+    fun nineKey(symbols: String, tallEnter: Boolean = false): List<List<Key>> = listOf(
+        listOf(Key.Digit('1', "分词", symbolsWhenIdle = tallEnter), Key.Digit('2', "ABC"), Key.Digit('3', "DEF"), Key.Backspace),
         listOf(Key.Digit('4', "GHI"), Key.Digit('5', "JKL"), Key.Digit('6', "MNO"), Key.Clear),
-        listOf(Key.Digit('7', "PQRS"), Key.Digit('8', "TUV"), Key.Digit('9', "WXYZ"), Key.Text("0", SIDE_WIDTH)),
+        listOfNotNull(
+            Key.Digit('7', "PQRS"), Key.Digit('8', "TUV"), Key.Digit('9', "WXYZ"),
+            if (tallEnter) null else Key.Text("0", SIDE_WIDTH),
+        ),
         listOf(
             Key.Symbols(symbols, SIDE_WIDTH),
             Key.NumberPage("123", NINE_SWITCH_WIDTH),
-            Key.Space(UNITS_PER_ROW - 2 * (SIDE_WIDTH + NINE_SWITCH_WIDTH)),
+            Key.Space(UNITS_PER_ROW - 2 * (SIDE_WIDTH + NINE_SWITCH_WIDTH), zero = tallEnter),
             Key.Language(NINE_SWITCH_WIDTH),
-            Key.Enter(SIDE_WIDTH),
+            Key.Enter(SIDE_WIDTH, tall = tallEnter),
         ),
     )
 
@@ -201,23 +204,6 @@ object KeyboardLayout {
                 Key.Space(NINE_KEY_WIDTH),
                 Key.Enter(SIDE_WIDTH),
             ),
-        )
-    }
-
-    /** 常用符号页。英文：数字、常用符号，「更多」进完整符号面板，「ABC」回字母。 */
-    fun symbols(chinese: Boolean, fullWidth: Boolean = true): List<List<Key>> = if (chinese) {
-        listOf(
-            "1234567890".map { Key.Text(it.toString()) },
-            "、；：？！（）《》～".map { Key.Text(it.toString()) },
-            listOf<Key>(Key.Text("…", 1.5f)) + "“”‘’【】—".map { Key.Text(it.toString()) } + Key.Backspace,
-            bottomRow(Key.Symbols("符", 1.25f), Key.Letters("返回"), chinese = true, fullWidth),
-        )
-    } else {
-        listOf(
-            "1234567890".map { Key.Text(it.toString()) },
-            "@#\$_&-+()/".map { Key.Text(it.toString()) },
-            listOf<Key>(Key.Symbols("更多", 1.5f)) + "*\"':;!?".map { Key.Text(it.toString()) } + Key.Backspace,
-            bottomRow(Key.Letters("ABC", 1.25f), Key.NumberPage("123"), chinese = false),
         )
     }
 }

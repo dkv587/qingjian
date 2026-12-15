@@ -188,7 +188,7 @@ fn pinned_syllables_are_their_own_underlined_segment() {
 fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
     use qingjian_core::Engine;
     use qingjian_core::dictionary::Dictionary;
-    use qingjian_render::{KeyboardColors, Theme};
+    use qingjian_render::KeyboardColors;
 
     use crate::{InputOptions, Session, appearance};
 
@@ -212,7 +212,8 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
     follow_up.candidates = vec![candidate("好", &[])];
     session.push('n');
     let frame = session.push('i');
-    for theme in Theme::builtins() {
+    for entry in appearance::themes() {
+        let theme = appearance::theme(&entry.id, false);
         for size in [0.88_f32, 1.0, 1.15, 1.3] {
             painter.set_appearance(theme.id(), size);
             for dark in [false, true] {

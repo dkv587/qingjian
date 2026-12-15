@@ -26,8 +26,23 @@ internal class LetterKeyPainter(private val palette: Palette, private val dp: Fl
         val width = b.width() - 6 * dp
         val h = b.height()
         when {
+            key is Key.Space && key.flick != null -> {
+                val unit = minOf(dp, h / 28f)
+                ink.color = palette.text
+                for (i in -3..3) {
+                    val half = when (kotlin.math.abs(i)) {
+                        0 -> 9f
+                        1 -> 5.5f
+                        2 -> 4f
+                        else -> 1.8f
+                    } * unit
+                    val cx = x + i * 3.4f * unit
+                    canvas.drawRoundRect(cx - unit, y - half, cx + unit, y + half, unit, unit, ink)
+                }
+                centered(canvas, "0", b.right - 9.5f * dp, b.top + style.hintCenter(h), style.hintSize(dp, h), palette.gloss, 164)
+            }
             key is Key.Digit ->
-                drawLetter(canvas, b, style, label, key.digit.toString(), key.digit == '1')
+                drawLetter(canvas, b, style, label, key.digit.toString(), key.digit == '1' && label == key.letters)
             key is Key.Letter ->
                 drawLetter(canvas, b, style, label, key.hint, false)
             key is Key.Language && partner.isNotEmpty() -> {

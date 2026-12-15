@@ -1,0 +1,11 @@
+<resources>
+    <string name="arrangement_title">符号侧栏</string>
+    <string name="arrangement_left_thumb">靠左</string>
+    <string name="arrangement_right_thumb">靠右</string>
+    <string name="arrangement_note">锁定、分类和返回一起靠左或靠右。长按返回删除一个字符。</string>
+    <string name="symbol_return">返回</string>
+    <string name="symbol_english_mark">英</string>
+    <string name="mist_confirm">确定</string>
+    <string name="mist_enter">换行</string>
+    <string name="mist_pinyin">拼</string>
+</resources>

@@ -5,7 +5,7 @@ import app.qingjian.inputmethod.core.Native
 import java.nio.ByteBuffer
 import org.json.JSONArray
 
-/** 内置主题与设置页的预览图，都从 Rust 侧的主题库取（与 PC 同一份），壳不写死主题。 */
+/** 内置主题与设置页的预览图，都从 Rust 侧的主题库取，壳不写死主题。 */
 object Themes {
     val choices: List<ThemeChoice> by lazy {
         val json = runCatching { Native.themes() }.getOrNull() ?: return@lazy emptyList()

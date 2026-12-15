@@ -5,7 +5,7 @@ import app.qingjian.inputmethod.core.Native
 import java.io.File
 import org.json.JSONArray
 
-/** Core 编进程序的面板目录，第一次打开面板时从 Rust 取一次，之后常驻。 */
+/** 手机端的符号与表情目录，第一次打开面板时从 Rust 取一次，之后常驻。 */
 object Catalog {
     const val SYMBOLS = "符号"
     const val EMOJI = "表情"
@@ -26,7 +26,7 @@ object Catalog {
     /** 「常用」分类的名字。 */
     const val COMMON = "常用"
 
-    /** [group] 组「常用」该显示的条目，用户用过的在前；取不到返回 null（用内置的）。每次打开面板时取。 */
+    /** [group] 组「常用」条目，符号仅返回用户用过的，表情含内置条目；取不到返回 null（用内置的）。每次打开面板时取。 */
     fun common(context: Context, group: String): List<String>? {
         val json = runCatching { Native.panelCommon(userDir(context), group) }.getOrNull() ?: return null
         val array = JSONArray(json)

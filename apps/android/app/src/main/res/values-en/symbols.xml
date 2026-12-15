@@ -1,0 +1,11 @@
+<resources>
+    <string name="arrangement_title">Symbol sidebar</string>
+    <string name="arrangement_left_thumb">Left</string>
+    <string name="arrangement_right_thumb">Right</string>
+    <string name="arrangement_note">Move the lock, categories and back key together. Hold Back to delete.</string>
+    <string name="symbol_return">Back</string>
+    <string name="symbol_english_mark">EN</string>
+    <string name="mist_confirm">OK</string>
+    <string name="mist_enter">Enter</string>
+    <string name="mist_pinyin">拼</string>
+</resources>

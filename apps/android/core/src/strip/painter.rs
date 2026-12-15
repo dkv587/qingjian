@@ -190,7 +190,7 @@ fn board_theme(base: &Theme, dark: bool, scale: f32) -> Result<Theme, ThemeError
     } else {
         colors.brand
     };
-    let spec = json!({
+    let mut spec = json!({
         "extends": base.id(),
         "variables": {
             "surface": hex(colors.board), "accent": hex(colors.key), "gloss": hex(colors.text),
@@ -209,6 +209,17 @@ fn board_theme(base: &Theme, dark: bool, scale: f32) -> Result<Theme, ThemeError
             ]
         } }
     });
+    // 手机专用样式没有注册到桌面的内置主题表，按相同的父主题合成候选条。
+    if let Some(mut mobile) = appearance::mobile_spec(base.id()) {
+        let vars = spec["variables"].take();
+        mobile["variables"]
+            .as_object_mut()
+            .unwrap()
+            .extend(vars.as_object().unwrap().clone());
+        mobile["components"] = spec["components"].take();
+        mobile["windows"] = spec["windows"].take();
+        spec = mobile;
+    }
     let theme = Theme::from_json(&spec.to_string(), dark)?;
     Ok(theme
         .with_text_sizes(appearance::text_sizes(base, scale))

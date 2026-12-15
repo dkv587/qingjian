@@ -18,7 +18,7 @@ class LetterKeyStyleTest {
         assertNull(LetterKeyStyle.of(KeyboardLayout.shuangpin(caps, "xiaohe")))
         assertNull(LetterKeyStyle.of(KeyboardLayout.fourteenKey()))
         assertNull(LetterKeyStyle.of(KeyboardLayout.numbers()))
-        assertNull(LetterKeyStyle.of(KeyboardLayout.symbols(true)))
+        assertTrue(KeyboardLayout.qwerty(chinese = false).last().first() is Key.Symbols)
     }
 
     @Test fun standardLettersAndHintsHaveSeparateCenters() {

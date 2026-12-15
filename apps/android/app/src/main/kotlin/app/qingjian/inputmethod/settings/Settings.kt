@@ -48,7 +48,7 @@ data class Settings(
     val flickClear: Boolean,
     /** 按住空格左右滑逐字挪光标（缺省开）；关了空格上横滑不响应。 */
     val spaceCursor: Boolean,
-    /** 键位排法：缺省是 [Arrangement.STANDARD]，另一套挪动了几个键的位置，见 [Arrangement]。 */
+    /** 符号面板侧栏的位置。 */
     val arrangement: Arrangement,
     /** 双拼方案（Core 的方案名，同 PC 的 `[general] shuangpin`），键盘选「双拼」时用。 */
     val shuangpinScheme: String,
@@ -80,7 +80,7 @@ data class Settings(
     val contacts: Boolean,
     /** 上屏通讯录里的名字后，候选条接着给这个人的电话、邮箱（缺省开，[contacts] 开着才起作用）。 */
     val contactDetails: Boolean,
-    /** 键盘、候选条与面板用的主题（内置主题 id，同 PC 的 `[general] theme`）。 */
+    /** 键盘、候选条与面板共用的主题 id。 */
     val theme: String,
     val appearance: Appearance,
     /** 候选字号档。 */
@@ -90,11 +90,8 @@ data class Settings(
 ) {
     enum class Layout { QWERTY, NINE_KEY, FOURTEEN_KEY, ZHUYIN, SHUANGPIN, WUBI }
 
-    /**
-     * 键位排法。改了按键位置的放进另一套，缺省那套一直不变（肌肉记忆）：
-     * [LEFT_THUMB] 让左手大拇指顺手：符号面板分类列放左边、「返回」在左下角。
-     */
-    enum class Arrangement { STANDARD, LEFT_THUMB }
+    /** 旧版 LEFT_THUMB 继续靠左，未设置或旧版 STANDARD 采用新版默认的左侧栏。 */
+    enum class Arrangement { LEFT_THUMB, RIGHT_THUMB }
 
     companion object {
         const val KEY_LAYOUT = "layout"
@@ -161,6 +158,8 @@ data class Settings(
         const val KEY_TEXT_SIZE = "text_size"
         const val KEY_TOOLBAR = "toolbar"
 
+        const val MIST_THEME = "mist"
+
         /** 没选过时的主题，同 PC 的缺省主题。 */
         const val DEFAULT_THEME = "qingjian"
 
@@ -217,7 +216,7 @@ data class Settings(
                 flickClear = prefs.getBoolean(KEY_FLICK_CLEAR, true),
                 spaceCursor = prefs.getBoolean(KEY_SPACE_CURSOR, true),
                 arrangement = Arrangement.entries.firstOrNull { it.name == prefs.getString(KEY_ARRANGEMENT, null) }
-                    ?: Arrangement.STANDARD,
+                    ?: Arrangement.LEFT_THUMB,
                 shuangpinScheme = prefs.getString(KEY_SHUANGPIN, null) ?: DEFAULT_SHUANGPIN,
                 shuangpinRawPreedit = prefs.getBoolean(KEY_SHUANGPIN_RAW, false),
                 shuangpinHints = prefs.getBoolean(KEY_SHUANGPIN_HINTS, true),

@@ -73,8 +73,16 @@ class KeyboardView(
         resources.displayMetrics.density,
         settings.heightPercent,
         palette.keyRadius,
+        mist = settings.theme == Settings.MIST_THEME,
     )
-    private val painter = KeyPainter(palette, metrics, settings.keyTextSize.scale)
+    private val painter = KeyPainter(context, palette, metrics, settings.keyTextSize.scale, settings.theme == Settings.MIST_THEME)
+
+    fun setComposing(active: Boolean) {
+        if (painter.composing == active) return
+        painter.composing = active
+        invalidate()
+    }
+
     private val side = SideColumn(metrics.density) { item ->
         tapFeedback()
         listener.onSideItem(item)
@@ -224,7 +232,7 @@ class KeyboardView(
 
     private fun relayout() {
         slots = metrics.layout(rows, side.enabled, width)
-        side.bounds = metrics.sideBounds(width)
+        if (side.enabled && slots.isNotEmpty()) side.bounds = metrics.sideBounds(slots.first())
         invalidate()
     }
 
@@ -318,6 +326,10 @@ class KeyboardView(
                     if (flicked != null) {
                         if (pointer == trail.pointer) trail.clear()
                         if (flicked.key == Key.Backspace) timer.removeCallbacks(repeatBackspace)
+                        if (pointer == spacePointer) {
+                            timer.removeCallbacks(spaceHold)
+                            spacePointer = -1
+                        }
                         pressed.remove(pointer)
                         flick(flicked.key)
                         invalidate()
@@ -424,6 +436,10 @@ class KeyboardView(
             flickArmed = false
             return
         }
+        if (spacePointer == flickPointer) {
+            if (cursorMode || voiceMode) return
+            timer.removeCallbacks(spaceHold)
+        }
         if (longPressPointer == flickPointer) {
             timer.removeCallbacks(longPress)
             longPressPointer = -1
@@ -497,7 +513,7 @@ class KeyboardView(
 
     /** 按住空格不动到点：开着「长按空格说话」先试语音，开不起来（还不能用、没权限）退回挪光标（挪光标也关着就当普通空格）。 */
     private fun onSpaceHold() {
-        if (spacePointer < 0 || cursorMode || voiceMode) return
+        if (spacePointer < 0 || cursorMode || voiceMode || (flickArmed && spacePointer == flickPointer)) return
         if (settings.voiceHoldSpace && listener.onVoiceHold()) {
             voiceMode = true
             Haptics.hold(context)

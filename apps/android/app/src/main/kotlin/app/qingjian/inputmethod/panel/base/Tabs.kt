@@ -7,7 +7,7 @@ import android.view.MotionEvent
 /**
  * 一排页签。[Style.UNDERLINE] 是面板顶上的大类（选中加粗、下面一道品牌色短线，放得下就均分）；
  * [Style.PILL] 是底下的小类（选中垫一块圆角底，从左排起，排不下可以横着拖）；
- * [Style.COLUMN] 同 [Style.PILL] 但竖着排成一列（左手布局符号面板的分类），排不下竖着拖。
+ * [Style.COLUMN] 同 [Style.PILL] 但竖着排成一列（符号面板的分类），排不下竖着拖。
  */
 class Tabs(private val ink: Ink, private val scroll: ScrollState, private val style: Style) {
     enum class Style { UNDERLINE, PILL, COLUMN }
@@ -41,7 +41,7 @@ class Tabs(private val ink: Ink, private val scroll: ScrollState, private val st
         arranged = true
         starts = FloatArray(labels.size)
         if (style == Style.COLUMN) {
-            val each = ink.dp(COLUMN_ROW_DP)
+            val each = bounds.height() / 4f
             sizes = FloatArray(labels.size) { each }
             for (i in labels.indices) starts[i] = bounds.top + each * i
             scroll.max = each * labels.size - bounds.height()
@@ -106,13 +106,15 @@ class Tabs(private val ink: Ink, private val scroll: ScrollState, private val st
             if (top > bounds.bottom || top + sizes[i] < bounds.top) continue
             val chosen = i == selected
             if (chosen) {
-                pill.set(bounds.left + ink.dp(4f), top + ink.dp(4f), bounds.right - ink.dp(4f), top + sizes[i] - ink.dp(4f))
-                ink.round(canvas, pill, 9f, palette.accent)
+                ink.fill.color = palette.brand
+                canvas.drawRect(bounds.left, top, bounds.right, top + sizes[i], ink.fill)
+            } else if (i > 0 && i - 1 != selected) {
+                ink.fill.color = palette.text
+                ink.fill.alpha = if (palette.dark) 25 else 14
+                canvas.drawRect(bounds.left, top, bounds.right, top + ink.dp(0.5f), ink.fill)
             }
-            ink.text(
-                canvas, labels[i], 14f, if (chosen) palette.text else palette.gloss, cx, top + sizes[i] / 2,
-                bold = chosen, maxWidth = bounds.width() - ink.dp(8f),
-            )
+            val size = minOf(15f, 15f * (bounds.width() - ink.dp(4f)) / ink.measure(labels[i], 15f))
+            ink.text(canvas, labels[i], size, if (chosen) palette.onBrand else palette.text, cx, top + sizes[i] / 2)
         }
     }
 
@@ -120,7 +122,7 @@ class Tabs(private val ink: Ink, private val scroll: ScrollState, private val st
     fun reveal(index: Int) {
         arrange()
         if (index !in labels.indices) return
-        val margin = ink.dp(6f)
+        val margin = if (style == Style.COLUMN) 0f else ink.dp(6f)
         val (low, high) = if (style == Style.COLUMN) bounds.top to bounds.bottom else bounds.left to bounds.right
         val start = starts[index] - scroll.offset
         val end = start + sizes[index]
@@ -137,10 +139,5 @@ class Tabs(private val ink: Ink, private val scroll: ScrollState, private val st
         arrange()
         val at = (if (style == Style.COLUMN) y else x) + scroll.offset
         return labels.indices.firstOrNull { at >= starts[it] && at < starts[it] + sizes[it] }
-    }
-
-    private companion object {
-        /** 竖排一个页签的高度。 */
-        const val COLUMN_ROW_DP = 46f
     }
 }

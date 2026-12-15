@@ -23,6 +23,16 @@ class NineKeyLayoutTest {
         assertTrue(space.weight > KeyboardLayout.NINE_KEY_WIDTH)
     }
 
+    @Test fun tallEnterUsesTwoRowsAndMovesZeroToSpace() {
+        val tall = KeyboardLayout.nineKey("符号", tallEnter = true)
+        val enter = tall.last().last() as Key.Enter
+        assertTrue(enter.tall)
+        assertTrue((tall.first().first() as Key.Digit).symbolsWhenIdle)
+        assertEquals("0", tall.last().filterIsInstance<Key.Space>().single().flick)
+        assertEquals(10f, tall[2].fold(KeyboardLayout.SIDE_WIDTH + enter.weight) { sum, key -> sum + key.weight }, 0.001f)
+        assertTrue(!(rows.last().last() as Key.Enter).tall)
+    }
+
     @Test fun flickAndHoldStillSelectThePrintedDigits() {
         val digits = rows.flatten().filterIsInstance<Key.Digit>()
         assertEquals("123456789", digits.joinToString("") { it.digit.toString() })

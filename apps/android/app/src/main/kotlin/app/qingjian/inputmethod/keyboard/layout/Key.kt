@@ -32,7 +32,7 @@ sealed class Key(val label: String, val weight: Float = 1f) {
     }
 
     /** 九宫格的数字键：[digit] 进引擎，键面画 [letters]；`1` 是分词键。 */
-    class Digit(val digit: Char, val letters: String) : Key(letters, KeyboardLayout.NINE_KEY_WIDTH) {
+    class Digit(val digit: Char, val letters: String, val symbolsWhenIdle: Boolean = false) : Key(letters, KeyboardLayout.NINE_KEY_WIDTH) {
         /** 长按气泡里的项：小写字母、数字、大写字母（`abc2ABC`）；`1` 键是数字和几个常用符号。 */
         override val choices: List<String>
             get() = if (digit == '1') {
@@ -77,20 +77,19 @@ sealed class Key(val label: String, val weight: Float = 1f) {
     data object Backspace : Key("", 1.5f)
 
     /** 空格；数字键盘上的窄一些。 */
-    class Space(weight: Float = 3f) : Key("青简", weight)
+    class Space(weight: Float = 3f, zero: Boolean = false) : Key("青简", weight) {
+        override val choices = if (zero) listOf("0") else emptyList()
+    }
 
-    class Enter(weight: Float = 1.75f) : Key("", weight)
+    class Enter(weight: Float = 1.75f, val tall: Boolean = false) : Key("", weight)
 
-    /** 打开分类符号面板（中文底排的「符」、英文符号页的「更多」）。 */
+    /** 打开分类符号面板（中文底排的「符」、英文底排的「!?#」）。 */
     class Symbols(label: String, weight: Float) : Key(label, weight)
-
-    /** 切到常用符号页（英文底排的「!?#」）。 */
-    class SymbolPage(label: String, weight: Float = 1f) : Key(label, weight)
 
     /** 切到数字键盘（底排的「123」）。 */
     class NumberPage(label: String, weight: Float = 1f) : Key(label, weight)
 
-    /** 从符号页回到字母（中文「返回」、英文「ABC」）。 */
+    /** 从数字页回到字母。 */
     class Letters(label: String, weight: Float = 1f) : Key(label, weight)
 
     /** 中 / 英切换。 */
@@ -98,7 +97,7 @@ sealed class Key(val label: String, val weight: Float = 1f) {
 
     /** 功能键用深一档的底色。 */
     val functional: Boolean
-        get() = this is Shift || this is Backspace || this is Symbols || this is SymbolPage ||
+        get() = this is Shift || this is Backspace || this is Symbols ||
             this is NumberPage || this is Letters || this is Language || this is Clear || this is Separator
 
     /** 按下时弹气泡的键。 */

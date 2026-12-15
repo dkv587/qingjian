@@ -1,4 +1,4 @@
-//! 符号 / 表情面板的内容：Core 编进程序的面板目录原样交给壳，壳按分类排格子，点了直接上屏。
+//! 符号 / 表情面板的内容：手机的前四类按四列排，余下沿用 Core 目录。
 
 mod section;
 
@@ -11,9 +11,36 @@ use qingjian_learning::PanelUsage;
 
 /// 全部分类，按面板里的顺序。
 pub fn catalog() -> Vec<CatalogSection> {
-    catalog_sections()
-        .iter()
-        .map(|section| CatalogSection {
+    let mut pages: Vec<_> = include_str!("symbols.tsv")
+        .lines()
+        .map(|line| {
+            let (name, items) = line.split_once('\t').expect("invalid symbol row");
+            CatalogSection {
+                group: "符号",
+                name,
+                items: items.split_whitespace().collect(),
+            }
+        })
+        .collect();
+    for section in catalog_sections() {
+        if section.group == PanelGroup::Symbols {
+            let slot = match section.name.as_str() {
+                "常用" => Some(0),
+                "中文标点" => Some(1),
+                "英文标点" => Some(2),
+                _ => None,
+            };
+            if let Some(i) = slot {
+                let items = &mut pages[i].items;
+                for item in &section.items {
+                    if !items.contains(&item.text.as_str()) {
+                        items.push(&item.text);
+                    }
+                }
+                continue;
+            }
+        }
+        pages.push(CatalogSection {
             group: section.group.label(),
             name: &section.name,
             items: section
@@ -21,8 +48,9 @@ pub fn catalog() -> Vec<CatalogSection> {
                 .iter()
                 .map(|item| item.text.as_str())
                 .collect(),
-        })
-        .collect()
+        });
+    }
+    pages
 }
 
 pub(crate) fn catalog_json() -> String {
@@ -36,7 +64,13 @@ pub fn common(user_dir: &Path, group: &str) -> Vec<String> {
         "表情" => PanelGroup::Emoji,
         _ => return Vec::new(),
     };
-    common_items(group, PanelUsage::open(user_dir).uses())
+    let usage = PanelUsage::open(user_dir);
+    let mut items = common_items(group, usage.uses());
+    if group == PanelGroup::Symbols {
+        // 保留 Core 按频率排好的使用记录。未使用的格子由手机默认顺序补齐。
+        items.retain(|text| usage.uses().iter().any(|u| u.item == *text && u.count > 0));
+    }
+    items
 }
 
 /// 面板里点了一格：记一次，下次打开面板时排进「常用」。
@@ -53,7 +87,25 @@ mod tests {
     #[test]
     fn catalog_has_symbols_then_emoji() {
         let sections = catalog();
-        assert_eq!(sections.first().map(|s| s.group), Some("符号"));
+        assert_eq!(
+            sections[..4].iter().map(|s| s.name).collect::<Vec<_>>(),
+            ["常用", "中文", "英文", "括号"]
+        );
+        assert_eq!(&sections[0].items[..4], &["，", "。", "？", "！"]);
+        assert_eq!(sections[3].items.len() % 4, 0);
+        assert!(sections.iter().any(|s| s.name == "数学"));
+        for source in catalog_sections()
+            .iter()
+            .filter(|s| s.group == PanelGroup::Symbols)
+        {
+            for item in &source.items {
+                assert!(
+                    sections
+                        .iter()
+                        .any(|s| s.group == "符号" && s.items.contains(&item.text.as_str()))
+                );
+            }
+        }
         assert!(
             sections
                 .iter()

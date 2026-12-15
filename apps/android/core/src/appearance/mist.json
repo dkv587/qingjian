@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "extends": "qingjian",
+  "meta": { "id": "mist", "name": "系统灰蓝", "author": "青简", "license": "GPL-3.0-or-later" },
+  "variables": {
+    "surface": { "light": "#ffffff", "dark": "#282a2e" },
+    "kb_board": { "light": "#e3e5e9", "dark": "#191b20" },
+    "kb_function": { "light": "#c6cbd0", "dark": "#484d55" },
+    "kb_brand": { "light": "#007fff", "dark": "#147cf0" },
+    "accent": { "light": "#b7bdc4", "dark": "#596677" },
+    "text": { "light": "#191919", "dark": "#f5f6f9" },
+    "gloss": { "light": "#62666a", "dark": "#c0c6ce" },
+    "faint": { "light": "#181c224d", "dark": "#ffffff47" },
+    "cloud": { "light": "#0069d6", "dark": "#74baff" },
+    "hl_text": { "light": "#003869", "dark": "#ffffff" },
+    "hl_gloss": { "light": "#12385d", "dark": "#f3f6fc" }
+  },
+  "keyboard": { "touch_key_radius": 8, "touch_radius": 12 }
+}

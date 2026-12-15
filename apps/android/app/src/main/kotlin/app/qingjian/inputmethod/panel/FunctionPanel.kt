@@ -149,7 +149,7 @@ class FunctionPanel(
 
             else -> toggles.getOrNull(((y - card.top) / rowHeight()).toInt())?.let {
                 if (it.key == Settings.KEY_ARRANGEMENT) {
-                    val next = if (it.on) Settings.Arrangement.STANDARD else Settings.Arrangement.LEFT_THUMB
+                    val next = if (it.on) Settings.Arrangement.RIGHT_THUMB else Settings.Arrangement.LEFT_THUMB
                     actions.setChoice(it.key, next.name)
                 } else actions.setToggle(it.key, !it.on)
             }
