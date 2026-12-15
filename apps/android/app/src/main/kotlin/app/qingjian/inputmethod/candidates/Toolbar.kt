@@ -3,6 +3,7 @@ package app.qingjian.inputmethod.candidates
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.text.TextPaint
 import android.text.TextUtils
@@ -12,10 +13,7 @@ import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.theme.Palette
 
-/**
- * 不在组句时候选条的样子：左边 logo 进功能面板、右边收起键盘，两头固定、各隔一道竖线，宽度一样；
- * 中间是用户定制的 [tools]，一屏最多放 [VISIBLE_SLOTS] 个，多出来的横着滑出来，不满时平分中间那段。
- */
+/** 空闲时在键盘底色上画独立圆钮，两端固定，中间按用户的定制顺序排列。 */
 class Toolbar(
     context: Context,
     private val palette: Palette,
@@ -28,7 +26,8 @@ class Toolbar(
     private val logoSlot = edgeWidth
     private val hideSlot = edgeWidth
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint().apply { color = palette.faint }
+    private val logoClip = Path()
+    private var layout = ToolbarLayout(0, density, edgeWidth, tools.size)
     private val card = Paint(Paint.ANTI_ALIAS_FLAG)
     private val cardRect = RectF()
     private val noticeText = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -41,9 +40,17 @@ class Toolbar(
 
     private fun middleWidth(viewWidth: Int) = viewWidth - logoSlot - hideSlot
 
-    private fun middleSlot(viewWidth: Int) = middleWidth(viewWidth) / tools.size.coerceIn(1, VISIBLE_SLOTS)
+    private fun layoutFor(width: Int): ToolbarLayout {
+        if (layout.width != width) {
+            layout = ToolbarLayout(width, density, edgeWidth, tools.size)
+            offset = layout.snapped(offset)
+        }
+        return layout
+    }
 
-    fun maxOffset(viewWidth: Int) = (middleSlot(viewWidth) * tools.size - middleWidth(viewWidth)).coerceAtLeast(0f)
+    fun maxOffset(viewWidth: Int) = layoutFor(viewWidth).maxOffset
+
+    fun snapped(offset: Float, viewWidth: Int) = layoutFor(viewWidth).snapped(offset)
 
     fun scrollTo(value: Float, viewWidth: Int) {
         offset = value.coerceIn(0f, maxOffset(viewWidth))
@@ -51,15 +58,12 @@ class Toolbar(
 
     fun onLogo(x: Float) = x < logoSlot
 
-    fun onHide(x: Float, viewWidth: Int) = x > viewWidth - hideSlot
+    fun onHide(x: Float, viewWidth: Int) = x >= viewWidth - hideSlot
 
-    /** 中间那排 [x] 处的工具；落在空处（全移除了）为 null。 */
-    fun toolAt(x: Float, viewWidth: Int): ToolbarTool? {
-        if (tools.isEmpty()) return null
-        return tools[((x - logoSlot + offset) / middleSlot(viewWidth)).toInt().coerceIn(0, tools.size - 1)]
-    }
+    fun toolAt(x: Float, viewWidth: Int): ToolbarTool? =
+        layoutFor(viewWidth).indexAt(x, offset)?.let { tools[it] }
 
-    /** 浮在键盘上方的一块圆角卡片，底下一道与按键同样的底影，和键盘分出层次。 */
+    /** 仅供整行可点击的设置提示使用。 */
     private fun drawCard(canvas: Canvas, viewWidth: Int) {
         val radius = (palette.boardRadius ?: 14f) * density
         cardRect.set(6 * density, 6 * density, viewWidth - 6 * density, barHeight - 4 * density)
@@ -119,36 +123,53 @@ class Toolbar(
         canvas.restore()
     }
 
-    fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true, undo: Boolean = false) {
-        val cy = barHeight / 2
-        drawCard(canvas, viewWidth)
-        // 与 Windows 托盘同一张品牌标
-        val logoSize = (30 * density).toInt()
-        val logoCentre = (logoSlot / 2).toInt()
-        logo?.setBounds(
-            logoCentre - logoSize / 2, (cy - logoSize / 2).toInt(),
-            logoCentre + logoSize / 2, (cy + logoSize / 2).toInt(),
-        )
-        logo?.draw(canvas)
-
-        stroke.color = palette.gloss
-        val slot = middleSlot(viewWidth)
-        val divider = viewWidth - hideSlot
-        canvas.save()
-        canvas.clipRect(logoSlot, 0f, divider, barHeight)
-        if (undo) drawUndo(canvas, viewWidth, cy)
-        else if (showTools) tools.forEachIndexed { i, tool ->
-            PanelIcons.draw(canvas, tool.icon, logoSlot + slot * (i + 0.5f) - offset, cy, 26 * density, stroke)
+    private fun button(canvas: Canvas, x: Float, y: Float, diameter: Float, icon: Icon) {
+        val radius = diameter / 2
+        card.color = palette.keyShadow
+        card.alpha /= 2
+        canvas.drawCircle(x, y + 0.6f * density, radius, card)
+        card.color = palette.surface
+        canvas.drawCircle(x, y, radius, card)
+        stroke.color = palette.text
+        // 宽而扁的键盘和收起箭头略放大，与圆形表情和竖向话筒的视觉重量接近。
+        val size = when (icon) {
+            Icon.KEYBOARD, Icon.HIDE -> 0.69f
+            Icon.MIC, Icon.CLIPBOARD, Icon.SYMBOLS -> 0.66f
+            else -> 0.625f
         }
-        canvas.restore()
-        line.strokeWidth = density
-        canvas.drawLine(logoSlot, cy - 12 * density, logoSlot, cy + 12 * density, line)
-        canvas.drawLine(divider, cy - 12 * density, divider, cy + 12 * density, line)
-        stroke.color = palette.gloss
-        PanelIcons.draw(canvas, Icon.HIDE, viewWidth - hideSlot / 2, cy, 24 * density, stroke)
+        PanelIcons.draw(canvas, icon, x, y, diameter * size, stroke)
     }
 
-    private companion object {
-        const val VISIBLE_SLOTS = 5
+    /** 使用原品牌标，裁成与其他工具同样大小的圆形。 */
+    private fun drawLogo(canvas: Canvas, x: Float, y: Float) {
+        val radius = 16f * density
+        val half = 17f * density
+        logoClip.rewind()
+        logoClip.addCircle(x, y, radius, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(logoClip)
+        logo?.setBounds((x - half).toInt(), (y - half).toInt(), (x + half).toInt(), (y + half).toInt())
+        logo?.draw(canvas)
+        canvas.restore()
+    }
+
+    fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true, undo: Boolean = false) {
+        val cy = barHeight / 2
+        val row = layoutFor(viewWidth)
+        drawLogo(canvas, logoSlot / 2, cy)
+        button(canvas, viewWidth - hideSlot / 2, cy, 32f * density, Icon.HIDE)
+        if (undo) {
+            drawUndo(canvas, viewWidth, cy)
+        } else if (showTools && row.diameter > 0f) {
+            canvas.save()
+            canvas.clipRect(row.left, 0f, row.right, barHeight)
+            tools.forEachIndexed { index, tool ->
+                val x = row.center(index, offset)
+                if (x + row.diameter / 2 > row.left && x - row.diameter / 2 < row.right) {
+                    button(canvas, x, cy, row.diameter, tool.icon)
+                }
+            }
+            canvas.restore()
+        }
     }
 }

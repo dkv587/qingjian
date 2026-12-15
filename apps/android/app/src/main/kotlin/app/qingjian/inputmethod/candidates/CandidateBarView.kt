@@ -15,6 +15,7 @@ import app.qingjian.inputmethod.panel.base.PanelIcons
 import app.qingjian.inputmethod.popup.ChoicePopup
 import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.theme.Palette
+import kotlin.math.roundToInt
 
 /**
  * 键盘上方那一条，三种样子：组句中是候选（[CandidateStrip]，位图来自 [source]，横向滑动、长按弹译词气泡），
@@ -180,6 +181,7 @@ class CandidateBarView(
         closePopup()
         if (preedit.isNotEmpty() || candidates.isNotEmpty()) clearNotice.run()
         strip.show(preedit, candidates)
+        if (!strip.isEmpty) toolbar.scrollTo(toolbar.snapped(toolbar.offset, width), width)
         scroller.forceFinished(true)
         scrollTo(0, 0)
         repaint()
@@ -208,6 +210,18 @@ class CandidateBarView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), barHeight.toInt())
+    }
+
+    /** 慢拖按松手位置对齐，快划沿用惯性算出的终点，避免停在半个圆钮上。 */
+    private fun settleToolbar() {
+        val start = toolbar.offset.roundToInt()
+        val projected = if (scroller.isFinished) toolbar.offset else scroller.finalX.toFloat()
+        val end = toolbar.snapped(projected, width).roundToInt()
+        scroller.forceFinished(true)
+        if (start == end) return
+        val duration = (120 + kotlin.math.abs(end - start) / density).toInt().coerceAtMost(300)
+        scroller.startScroll(start, 0, end - start, 0, duration)
+        postInvalidateOnAnimation()
     }
 
     override fun computeScroll() {
@@ -244,7 +258,11 @@ class CandidateBarView(
                 // 长按一触发 GestureDetector 就不再给拖动；按在拼音行上先停一停再拖也要跟
                 gestures.setIsLongpressEnabled(!onPreedit)
             }
-            gestures.onTouchEvent(event)
+            val handled = gestures.onTouchEvent(event)
+            if (toolbarShown && (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)) {
+                settleToolbar()
+            }
+            handled
         }
     }
 
