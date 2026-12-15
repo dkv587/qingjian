@@ -5,7 +5,7 @@ description: 青简在 macOS、Windows 与 Linux 上的缺省按键：切换、�
 ---
 
 本页只列按键。表中 `⌥` 为 Option，`⌘` 为 Command，`⌃` 为 Control，`⇧` 为 Shift；「—」表示该平台没有此键。
-可以改的键见 [改按键](../personalize/keys-settings.md)。Android 九键右上角的数字和 26 键字母上方的小字都可以上滑输入，详见 [Android 屏幕键盘](../platforms/android.md)。
+可以改的键见 [改按键](../personalize/keys-settings.md)。Android 九键右上角的数字和 26 键字母上方的小字都可以上滑输入，点「青 → 单手模式」可缩窄键盘，详见 [Android 屏幕键盘](../platforms/android.md)。
 
 ## 切换
 

@@ -143,7 +143,10 @@ class QingjianInputMethodService :
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         contacts.sync()
         if (writingSettings) return@OnSharedPreferenceChangeListener
-        if (key == Settings.KEY_LAYOUT) {
+        if (key == Settings.KEY_HAND_MODE || key == Settings.KEY_HAND_WIDTH) {
+            // 仅移动和重新测量现有视图，保留组句、候选、键盘高度和系统导航栏边距。
+            panel?.updateHand(Settings.handMode(prefs), Settings.handWidth(prefs))
+        } else if (key == Settings.KEY_LAYOUT) {
             // 只换键位。替换整个输入视图会丢失系统在输入法窗口内下发的导航按钮高度。
             composer.layout = Settings.readLayout(prefs)
             showKeyboard()
@@ -501,6 +504,7 @@ class QingjianInputMethodService :
         ToolbarTool.SWITCH_INPUT_METHOD -> switchInputMethod()
         ToolbarTool.SETTINGS -> openSettings()
         ToolbarTool.EDIT -> openPanel(PanelKind.EDIT)
+        ToolbarTool.ONE_HAND -> panel?.toggleHand() ?: Unit
     }
 
     override fun openFunctions() = openPanel(PanelKind.FUNCTIONS)

@@ -30,7 +30,7 @@ class ToolbarPanel(
     private val card = RectF()
     private val scroll = scrollable(false) { x, y -> card.contains(x, y) }
     private val columns = 5
-    private val labels = GridLabels(ToolbarTool.entries.map { it.label }, 12f)
+    private val labels = GridLabels(ToolbarTool.entries.map { it.label(context) }, 12f)
 
     /** 正在编辑的工具栏，点 ✓ 才存。 */
     private var placed = saved
@@ -80,7 +80,7 @@ class ToolbarPanel(
         val highlighted = badge == Badge.PLACED
         ink.icon(canvas, tool.icon, cx, cy - ink.dp(10f), 26f, if (highlighted) palette.brand else palette.text)
         val color = if (highlighted) palette.brand else palette.gloss
-        ink.text(canvas, tool.label, labels.size(cellWidth()), color, cx, cy + ink.dp(18f))
+        ink.text(canvas, tool.label(context), labels.size(cellWidth()), color, cx, cy + ink.dp(18f))
         val bx = cx + ink.dp(17f)
         val by = cy - ink.dp(24f)
         ink.fill.color = if (highlighted) palette.brand else palette.functionalKey

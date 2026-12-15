@@ -3,6 +3,7 @@ package app.qingjian.inputmethod.service
 import android.content.Context
 import android.graphics.Canvas
 import android.os.Build
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
@@ -17,6 +18,9 @@ import app.qingjian.inputmethod.candidates.StripSource
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.KeyboardView
+import app.qingjian.inputmethod.keyboard.hand.HandAdjust
+import app.qingjian.inputmethod.keyboard.hand.HandFrame
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.panel.CatalogPanel
 import app.qingjian.inputmethod.panel.EditPanel
 import app.qingjian.inputmethod.panel.FunctionPanel
@@ -30,6 +34,7 @@ import app.qingjian.inputmethod.panel.clipboard.PiecesPanel
 import app.qingjian.inputmethod.panel.editor.FloatingEditor
 import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.theme.Palette
 
 /**
@@ -38,7 +43,7 @@ import app.qingjian.inputmethod.theme.Palette
  */
 class InputPanel(
     private val context: Context,
-    val settings: Settings,
+    settings: Settings,
     barListener: CandidateBarView.Listener,
     stripSource: StripSource,
     keyboardListener: KeyboardView.Listener,
@@ -47,10 +52,17 @@ class InputPanel(
     /** 游戏键盘里浮着用（[GameFrame]）：不接底下的操作条，也不让导航栏。 */
     private val floating: Boolean = false,
 ) {
+    var settings = settings
+        private set
+
     // 游戏键盘一律深色：浮在游戏画面上，浅色太扎眼
     private val palette = Palette.of(settings.theme, floating || settings.appearance.dark(context))
 
-    val bar = CandidateBarView(context, palette, settings.textSize.scale, stripSource, settings.toolbar, barListener)
+    val bar = CandidateBarView(
+        context, palette, settings.textSize.scale, stripSource,
+        if (floating) settings.toolbar - ToolbarTool.ONE_HAND else settings.toolbar, barListener,
+    ).apply { setOneHanded(settings.handMode != HandMode.STANDARD) }
+
     /** Android 11 自动填充服务交给输入法的建议，内容由系统托管。 */
     val inlineSuggestions = InlineSuggestionsHost(context, palette)
     val keyboard = KeyboardView(context, palette, settings, keyboardListener)
@@ -81,6 +93,13 @@ class InputPanel(
 
     // 顶排按键的气泡要画到候选条上，一路都不裁子视图
     private val main = object : LinearLayout(context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (adjustment != null && event.actionMasked == MotionEvent.ACTION_DOWN && event.y >= keyboard.top) {
+                finishAdjustment()
+            }
+            return super.dispatchTouchEvent(event)
+        }
+
         override fun dispatchDraw(canvas: Canvas) {
             super.dispatchDraw(canvas)
             keyboard.drawClearHint(canvas)
@@ -99,6 +118,43 @@ class InputPanel(
         addView(main)
     }
 
+    private var adjustment: HandAdjust? = null
+
+    private fun finishAdjustment() {
+        adjustment?.let(toolbar::removeView)
+        adjustment = null
+    }
+
+    private fun adjustWidth() {
+        if (adjustment != null) return finishAdjustment()
+        if (openPanel != null) actions.closePanel()
+        adjustment = HandAdjust(context, palette, settings.handWidth, ::finishAdjustment).also {
+            toolbar.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, bar.barHeight.toInt()))
+        }
+    }
+
+    private fun selectHand(mode: HandMode) {
+        finishAdjustment()
+        Settings.preferences(context).edit().putString(Settings.KEY_HAND_MODE, mode.name).apply()
+    }
+
+    fun toggleHand() {
+        if (floating) return
+        close()
+        selectHand(if (settings.handMode == HandMode.STANDARD) HandMode.RIGHT else HandMode.STANDARD)
+    }
+
+    fun updateHand(mode: HandMode, percent: Int) {
+        if (mode != settings.handMode) finishAdjustment()
+        settings = settings.copy(handMode = mode, handWidth = percent)
+        bar.setOneHanded(mode != HandMode.STANDARD)
+        handFrame?.update(mode, percent)
+    }
+
+    private val handFrame = if (floating) null else HandFrame(
+        stack, palette, bar.barHeight.toInt(), settings.handMode, settings.handWidth, ::selectHand, ::adjustWidth,
+    )
+
     /** 建视图时量到的导航栏高度；用户换导航方式（手势 ↔ 三键）后会过时，见 [stale]。 */
     private val bottomInset = navigationBarHeight(context)
 
@@ -107,7 +163,7 @@ class InputPanel(
         setBackgroundColor(palette.board)
         clipChildren = false
         clipToPadding = false
-        addView(stack)
+        addView(handFrame ?: stack)
         if (floating) return@apply
         setPadding(0, 0, 0, bottomInset)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -157,7 +213,7 @@ class InputPanel(
         close()
         val header = bar.barHeight
         val panel = when (kind) {
-            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings)
+            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, ::toggleHand)
             PanelKind.KEYBOARDS -> {
                 val current = Settings.readLayout(Settings.preferences(context))
                 KeyboardPickerPanel(context, palette, actions, header, current)
@@ -184,10 +240,15 @@ class InputPanel(
     }
 
     private fun cover(kind: PanelKind, panel: View) {
+        finishAdjustment()
         stack.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         main.visibility = View.INVISIBLE
         panelView = panel
         openPanel = kind
+        handFrame?.fullPanel = when (kind) {
+            PanelKind.CANDIDATES, PanelKind.SYMBOLS, PanelKind.EMOJI -> false
+            else -> true
+        }
         overlay?.bringToFront()
     }
 
@@ -237,6 +298,7 @@ class InputPanel(
         panelView?.let(stack::removeView)
         panelView = null
         openPanel = null
+        handFrame?.fullPanel = false
         main.visibility = View.VISIBLE
     }
 

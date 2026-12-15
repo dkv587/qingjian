@@ -22,6 +22,7 @@ class Toolbar(
     private val tools: List<ToolbarTool>,
 ) {
     private val logo = context.getDrawable(R.drawable.ic_brand)
+    var oneHanded = false
     val edgeWidth = 62f * density
     private val logoSlot = edgeWidth
     private val hideSlot = edgeWidth
@@ -138,6 +139,14 @@ class Toolbar(
             else -> 0.625f
         }
         PanelIcons.draw(canvas, icon, x, y, diameter * size, stroke)
+        if (icon == Icon.ONE_HAND && oneHanded) {
+            val bx = x - radius * 0.62f
+            val by = y + radius * 0.62f
+            card.color = palette.brand
+            canvas.drawCircle(bx, by, radius * 0.36f, card)
+            stroke.color = palette.onBrand
+            PanelIcons.draw(canvas, Icon.CHECK, bx, by, radius * 0.6f, stroke)
+        }
     }
 
     /** 使用原品牌标，裁成与其他工具同样大小的圆形。 */
@@ -154,7 +163,8 @@ class Toolbar(
     }
 
     fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true, undo: Boolean = false) {
-        val cy = barHeight / 2
+        // 首排键面上方另有约 3 dp 的缝，圆钮取这段空间的中线。
+        val cy = barHeight / 2 + 1.5f * density
         val row = layoutFor(viewWidth)
         drawLogo(canvas, logoSlot / 2, cy)
         button(canvas, viewWidth - hideSlot / 2, cy, 32f * density, Icon.HIDE)

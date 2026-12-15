@@ -1,0 +1,15 @@
+<resources>
+    <string name="hand_mode">单手模式</string>
+    <string name="hand_standard">标准</string>
+    <string name="hand_left">左手</string>
+    <string name="hand_right">右手</string>
+    <string name="hand_width">单手宽度</string>
+    <string name="hand_note">左手靠左，右手靠右。标准模式使用全宽。</string>
+    <string name="hand_width_note">左右手共用，窄屏会自动调整以保证按键可用。</string>
+    <string name="hand_symbol_side">符号分类靠左</string>
+    <string name="hand_restore">全尺寸</string>
+    <string name="hand_adjust">键盘调节</string>
+    <string name="hand_switch_left">左手模式</string>
+    <string name="hand_switch_right">右手模式</string>
+    <string name="hand_done">完成</string>
+</resources>

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.keyboard.HapticStrength
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.theme.Appearance
 import app.qingjian.inputmethod.theme.TextSize
 
@@ -13,6 +14,8 @@ data class Settings(
     val layout: Layout,
     /** 键盘高度，相对缺省行高的百分比。 */
     val heightPercent: Int,
+    val handMode: HandMode,
+    val handWidth: Int,
     /** 全面屏适配：系统导航栏上方两侧放 [bottomLeft] / [bottomRight]。 */
     val fullscreenAdapt: Boolean,
     val bottomLeft: BottomAction,
@@ -95,6 +98,8 @@ data class Settings(
 
     companion object {
         const val KEY_LAYOUT = "layout"
+        const val KEY_HAND_MODE = "hand_mode"
+        const val KEY_HAND_WIDTH = "hand_width"
         const val KEY_HEIGHT = "height_percent"
         const val KEY_FULLSCREEN = "fullscreen_adapt"
         const val KEY_BOTTOM_LEFT = "bottom_left"
@@ -171,6 +176,11 @@ data class Settings(
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+        fun handMode(prefs: SharedPreferences) = HandMode.of(prefs.getString(KEY_HAND_MODE, null))
+
+        fun handWidth(prefs: SharedPreferences) =
+            prefs.getInt(KEY_HAND_WIDTH, HandMode.DEFAULT).coerceIn(HandMode.MIN, HandMode.MAX)
+
         fun readLayout(prefs: SharedPreferences): Layout {
             val name = prefs.getString(KEY_LAYOUT, null)
             return Layout.entries.firstOrNull { it.name == name } ?: Layout.QWERTY
@@ -184,6 +194,8 @@ data class Settings(
             val prefs = preferences(context)
             return Settings(
                 layout = readLayout(prefs),
+                handMode = handMode(prefs),
+                handWidth = handWidth(prefs),
                 heightPercent = prefs.getInt(KEY_HEIGHT, 100).coerceIn(HEIGHT_MIN, HEIGHT_MAX),
                 fullscreenAdapt = prefs.getBoolean(KEY_FULLSCREEN, true),
                 bottomLeft = BottomAction.of(prefs.getString(KEY_BOTTOM_LEFT, null), BottomAction.SWITCH_INPUT_METHOD),

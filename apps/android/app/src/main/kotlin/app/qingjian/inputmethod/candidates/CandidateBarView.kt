@@ -105,6 +105,11 @@ class CandidateBarView(
 
     /** 中间的系统建议只在工具栏状态出现，不盖住组句、提示和高度手柄。 */
     val acceptsSuggestions: Boolean get() = toolbarShown
+    fun setOneHanded(enabled: Boolean) {
+        toolbar.oneHanded = enabled
+        invalidate()
+    }
+
     val toolbarEdgeWidth: Int get() = toolbar.edgeWidth.toInt()
     var onToolbarStateChanged: (() -> Unit)? = null
     var toolsReplaced: Boolean = false
@@ -206,6 +211,13 @@ class CandidateBarView(
     private fun repaint() {
         strip.paint(if (strip.isEmpty || undoShown) null else source.render(popupIndex.coerceAtLeast(0), palette.dark, stripWidth))
         invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w != oldw && !strip.isEmpty) {
+            repaint()
+            scrollTo(scrollX.coerceIn(0, maxScroll()), 0)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

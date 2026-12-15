@@ -8,7 +8,7 @@ import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND }
 
     private val path = Path()
     private val oval = RectF()
@@ -22,6 +22,22 @@ object PanelIcons {
             Icon.EXPAND -> polyline(6f, 9.5f, 12f, 15.5f, 18f, 9.5f)
             Icon.COLLAPSE -> polyline(6f, 14.5f, 12f, 8.5f, 18f, 14.5f)
             Icon.HIDE -> polyline(5f, 9f, 12f, 16f, 19f, 9f)
+            Icon.FULL_SIZE, Icon.ADJUST -> {
+                polyline(14f, 4f, 20f, 4f, 20f, 10f)
+                polyline(20f, 4f, 13.5f, 10.5f)
+                polyline(10f, 20f, 4f, 20f, 4f, 14f)
+                polyline(4f, 20f, 10.5f, 13.5f)
+                if (icon == Icon.ADJUST) {
+                    polyline(4f, 10f, 4f, 4f, 10f, 4f)
+                    polyline(14f, 20f, 20f, 20f, 20f, 14f)
+                }
+            }
+            Icon.ONE_HAND -> {
+                polyline(9f, 21f, 4f, 21f, 4f, 3f, 16f, 3f, 16f, 13f)
+                polyline(16f, 7f, 20f, 12f, 20f, 20f)
+                polyline(17f, 15f, 12f, 10f, 9f, 13f, 15f, 20f)
+                circle(10f, 6f, 0.35f)
+            }
             Icon.EMOJI -> emoji()
             Icon.KEYBOARD -> keyboard()
             Icon.SYMBOLS -> symbols()

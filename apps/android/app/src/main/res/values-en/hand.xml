@@ -1,0 +1,15 @@
+<resources>
+    <string name="hand_mode">One-handed</string>
+    <string name="hand_standard">Full</string>
+    <string name="hand_left">Left</string>
+    <string name="hand_right">Right</string>
+    <string name="hand_width">Keyboard width</string>
+    <string name="hand_note">Align the keyboard to the left or right, or use the full width.</string>
+    <string name="hand_width_note">Shared between both hands. Narrow screens adjust automatically.</string>
+    <string name="hand_symbol_side">Symbol list on left</string>
+    <string name="hand_restore">Full</string>
+    <string name="hand_adjust">Adjust</string>
+    <string name="hand_switch_left">Left</string>
+    <string name="hand_switch_right">Right</string>
+    <string name="hand_done">Done</string>
+</resources>

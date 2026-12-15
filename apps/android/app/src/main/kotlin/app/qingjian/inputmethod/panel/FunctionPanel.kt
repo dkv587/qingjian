@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.RectF
+import app.qingjian.inputmethod.R
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 import app.qingjian.inputmethod.panel.base.PanelView
 import app.qingjian.inputmethod.panel.base.Tabs
@@ -21,6 +23,7 @@ class FunctionPanel(
     actions: PanelActions,
     headerHeight: Float,
     private val settings: Settings,
+    toggleHand: () -> Unit,
 ) : PanelView(context, palette, actions, headerHeight) {
     /** 一格功能；[glyph] 不为 null 时画字不画图标，[on] 是开关类功能开着（品牌色加对勾，同键盘选择）。 */
     private class Feature(
@@ -40,21 +43,20 @@ class FunctionPanel(
         Feature(null, "繁体", glyph = "繁", on = settings.traditional) {
             setToggle(Settings.KEY_TRADITIONAL, !settings.traditional)
         },
-        // 两套键位排法之间切，见 Settings.Arrangement
-        Feature(null, "左手布局", glyph = "左", on = settings.arrangement == Settings.Arrangement.LEFT_THUMB) {
-            val next = if (settings.arrangement == Settings.Arrangement.LEFT_THUMB) Settings.Arrangement.STANDARD else Settings.Arrangement.LEFT_THUMB
-            setChoice(Settings.KEY_ARRANGEMENT, next.name)
+        Feature(Icon.ONE_HAND, context.getString(R.string.hand_mode), on = settings.handMode != HandMode.STANDARD) {
+            toggleHand()
         },
         Feature(Icon.RESIZE, "键盘高度") { startResize() },
         Feature(Icon.TUNE, "定制工具栏") { openPanel(PanelKind.TOOLBAR) },
         Feature(Icon.GLOBE, "切换输入法") { switchInputMethod() },
         Feature(Icon.SETTINGS, "设置") { openSettings() },
-    ) + listOfNotNull(
+    ).filterNot { actions.gameKeyboard == true && it.icon == Icon.ONE_HAND } + listOfNotNull(
         actions.gameKeyboard?.let { on -> Feature(null, "游戏键盘", glyph = "游", on = on) { toggleGameKeyboard() } },
     )
 
     private val toggles
         get() = listOf(
+            Toggle(Settings.KEY_ARRANGEMENT, context.getString(R.string.hand_symbol_side), "", settings.arrangement == Settings.Arrangement.LEFT_THUMB),
             Toggle(Settings.KEY_HAPTIC, "按键震动", "", settings.haptic),
             Toggle(Settings.KEY_POPUP, "按键气泡", "按下字母时在上面放大显示", settings.keyPopup),
             Toggle(Settings.KEY_FULLSCREEN, "全面屏适配", "手势条那一截不留白，两个角各放一个键", settings.fullscreenAdapt),
@@ -112,20 +114,14 @@ class FunctionPanel(
             val top = card.top + rowHeight() * i
             val cy = top + rowHeight() / 2
             val left = card.left + ink.dp(20f)
-            if (toggle.note.isEmpty()) {
-                drawLeft(canvas, toggle.label, 16f, palette.text, left, cy)
-            } else {
-                drawLeft(canvas, toggle.label, 16f, palette.text, left, cy - ink.dp(10f))
-                drawLeft(canvas, toggle.note, 12f, palette.gloss, left, cy + ink.dp(12f))
-            }
+            val right = card.right - ink.dp(72f)
+            val showNote = toggle.note.isNotEmpty() && rowHeight() >= ink.dp(43f)
+            val labelY = if (showNote) cy - ink.dp(9f) else cy
+            ink.textStart(canvas, toggle.label, 16f, palette.text, left, labelY, right)
+            if (showNote) ink.textStart(canvas, toggle.note, 12f, palette.gloss, left, cy + ink.dp(10f), right)
             drawSwitch(canvas, card.right - ink.dp(44f), cy, toggle.on)
             if (i > 0) ink.line(canvas, left, top, card.right - ink.dp(20f), top, palette.faint)
         }
-    }
-
-    private fun drawLeft(canvas: Canvas, value: String, sp: Float, color: Int, left: Float, cy: Float) {
-        val width = ink.measure(value, sp)
-        ink.text(canvas, value, sp, color, left + width / 2, cy)
     }
 
     private fun drawSwitch(canvas: Canvas, cx: Float, cy: Float, on: Boolean) {
@@ -152,7 +148,10 @@ class FunctionPanel(
             }
 
             else -> toggles.getOrNull(((y - card.top) / rowHeight()).toInt())?.let {
-                actions.setToggle(it.key, !it.on)
+                if (it.key == Settings.KEY_ARRANGEMENT) {
+                    val next = if (it.on) Settings.Arrangement.STANDARD else Settings.Arrangement.LEFT_THUMB
+                    actions.setChoice(it.key, next.name)
+                } else actions.setToggle(it.key, !it.on)
             }
         }
     }

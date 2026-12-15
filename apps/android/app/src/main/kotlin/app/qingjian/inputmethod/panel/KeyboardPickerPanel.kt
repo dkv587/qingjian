@@ -54,6 +54,7 @@ class KeyboardPickerPanel(
     private val box = RectF()
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val columns = 5
+    private val labels = GridLabels(choices.map { it.label }, 13f)
 
     override fun onDraw(canvas: Canvas) {
         drawHeader(canvas, tabs, Icon.SETTINGS)
@@ -66,7 +67,7 @@ class KeyboardPickerPanel(
             val color = if (chosen) palette.brand else palette.text
             drawGlyph(canvas, choice, cx, cy - ink.dp(12f), color)
             if (chosen) drawBadge(canvas, cx + ink.dp(22f), cy - ink.dp(29f))
-            ink.text(canvas, choice.label, 13f, if (chosen) palette.brand else palette.gloss, cx, cy + ink.dp(22f))
+            ink.text(canvas, choice.label, labels.size(cellWidth()), if (chosen) palette.brand else palette.gloss, cx, cy + ink.dp(22f))
         }
     }
 

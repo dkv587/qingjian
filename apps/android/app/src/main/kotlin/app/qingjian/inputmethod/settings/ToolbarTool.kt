@@ -1,12 +1,14 @@
 package app.qingjian.inputmethod.settings
 
+import android.content.Context
+import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 
 /**
  * 工具栏中间那排能放的工具（#777）。放哪些、什么顺序由用户在功能面板的「定制工具栏」里勾，按勾的先后排；
  * 没定制过是 [DEFAULT]。两头的 logo 与收起键盘固定，不在这里。
  */
-enum class ToolbarTool(val label: String, val icon: Icon) {
+enum class ToolbarTool(private val title: String?, val icon: Icon) {
     EMOJI("表情", Icon.EMOJI),
     KEYBOARDS("切换键盘", Icon.KEYBOARD),
     VOICE("语音", Icon.MIC),
@@ -18,7 +20,10 @@ enum class ToolbarTool(val label: String, val icon: Icon) {
     SWITCH_INPUT_METHOD("切换输入法", Icon.GLOBE),
     SETTINGS("设置", Icon.SETTINGS),
     EDIT("编辑", Icon.CURSOR),
+    ONE_HAND(null, Icon.ONE_HAND),
     ;
+
+    fun label(context: Context) = title ?: context.getString(R.string.hand_mode)
 
     companion object {
         /** 没定制过的工具栏，也是「恢复默认」回到的样子。 */

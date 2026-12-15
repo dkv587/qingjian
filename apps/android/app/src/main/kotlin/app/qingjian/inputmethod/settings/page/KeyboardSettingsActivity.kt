@@ -4,6 +4,7 @@ import android.content.Intent
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
+import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
@@ -27,6 +28,14 @@ class KeyboardSettingsActivity : PageActivity() {
                         Settings.HEIGHT_MIN, Settings.HEIGHT_MAX, settings.heightPercent, step = 1,
                         format = { "$it%" },
                     ) { prefs.edit().putInt(Settings.KEY_HEIGHT, it).apply() },
+                    ui.segmentedRow(R.string.hand_mode, HandMode.entries.map { getString(it.label) }, settings.handMode.ordinal) {
+                        prefs.edit().putString(Settings.KEY_HAND_MODE, HandMode.entries[it].name).apply()
+                        rebuild()
+                    },
+                    ui.slider(
+                        R.string.hand_width, R.string.hand_width_note,
+                        HandMode.MIN, HandMode.MAX, settings.handWidth, step = 1, format = { "$it%" },
+                    ) { prefs.edit().putInt(Settings.KEY_HAND_WIDTH, it).apply() },
                     ui.toggle(R.string.fullscreen_title, R.string.fullscreen_note, settings.fullscreenAdapt) {
                         prefs.edit().putBoolean(Settings.KEY_FULLSCREEN, it).apply()
                         rebuild()

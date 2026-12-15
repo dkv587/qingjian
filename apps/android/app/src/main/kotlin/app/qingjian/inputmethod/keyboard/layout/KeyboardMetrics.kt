@@ -14,7 +14,8 @@ class KeyboardMetrics(
 
     val gapX = 2.5f * density
     val gapY = 4f * density
-    val topPadding = 4f * density
+    // 首排上方由工具栏留白，原有高度留在末排与系统导航区之间。
+    private val bottomPadding = 4f * density
     val radius = (keyRadius ?: 7f) * density
     val shadowOffset = 1f * density
     private val edge = 2f * density
@@ -22,7 +23,7 @@ class KeyboardMetrics(
     /** 100% 时键盘区的高度，拖动调高度时的位移按它换算成百分比。 */
     val baseHeight: Float get() = ROW_HEIGHT_DP * density * ROWS
 
-    val height: Int get() = (topPadding + rowHeight * ROWS + gapY).toInt()
+    val height: Int get() = (bottomPadding + rowHeight * ROWS + gapY).toInt()
 
     fun setHeightPercent(percent: Int) {
         rowHeight = rowHeightFor(percent)
@@ -43,7 +44,7 @@ class KeyboardMetrics(
             } else {
                 (KeyboardLayout.UNITS_PER_ROW - total) / 2
             }
-            val top = topPadding + row * rowHeight + gapY / 2
+            val top = row * rowHeight + gapY / 2
             keys.map { key ->
                 val keyWidth = key.weight * unit
                 KeySlot(key, RectF(x + gapX, top, x + keyWidth - gapX, top + rowHeight - gapY))
@@ -53,9 +54,9 @@ class KeyboardMetrics(
     }
 
     fun sideBounds(width: Int) = RectF(
-        edge + gapX, topPadding + gapY / 2,
+        edge + gapX, gapY / 2,
         edge + KeyboardLayout.SIDE_WIDTH * unit(width) - gapX,
-        topPadding + KeyboardLayout.SIDE_ROWS * rowHeight - gapY / 2,
+        KeyboardLayout.SIDE_ROWS * rowHeight - gapY / 2,
     )
 
     private fun unit(width: Int) = (width - edge * 2) / KeyboardLayout.UNITS_PER_ROW
