@@ -1,33 +1,32 @@
-//! 当前复制验证码的短期内存；同一次复制用过后不因输入框重建而再次出现。
+//! 在内存中只保留本次提示，点过或关闭的复制在有效期内不再出现。
 
 package app.qingjian.inputmethod.verification
 
 object Inbox {
-    private var entry: Code? = null
-    private val consumed = linkedMapOf<String, Long>()
+    private var entry: Suggestion? = null
+    private val consumed = linkedMapOf<Long, Long>()
     var onChanged: (() -> Unit)? = null
 
-    fun offer(id: String, code: String, masked: Boolean, expiresAt: Long) {
-        val now = System.currentTimeMillis()
+    fun offer(item: Suggestion?, now: Long = System.currentTimeMillis()) {
         consumed.entries.removeAll { it.value <= now }
-        if (expiresAt <= now || consumed.containsKey(id)) {
+        if (item == null || item.timestamp <= 0 || item.timestamp > now || item.expiresAt <= now ||
+            consumed.containsKey(item.timestamp)) {
             clear()
             return
         }
-        val previous = entry
-        if (previous?.id == id && previous.code == code && previous.masked == masked) return
-        entry = Code(id, code, masked, expiresAt)
+        if (entry == item) return
+        entry = item
         onChanged?.invoke()
     }
 
-    fun current(now: Long = System.currentTimeMillis()): Code? {
+    fun current(now: Long = System.currentTimeMillis()): Suggestion? {
         if (entry?.let { it.expiresAt <= now } == true) entry = null
         return entry
     }
 
-    fun consume(item: Code) {
+    fun consume(item: Suggestion) {
         if (entry !== item) return
-        consumed[item.id] = item.expiresAt
+        consumed[item.timestamp] = item.expiresAt
         while (consumed.size > 128) consumed.remove(consumed.keys.first())
         clear()
     }

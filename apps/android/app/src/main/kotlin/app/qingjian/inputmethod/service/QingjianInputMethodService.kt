@@ -71,7 +71,7 @@ class QingjianInputMethodService :
     private lateinit var engine: Engine
     private lateinit var composer: Composer
     private var panel: InputPanel? = null
-    private val verification = Presenter(this, { panel }, { editor != null })
+    private val paste = Presenter(this, { panel }, { editor != null }) { clipboardWatcher.textFor(it) }
 
     private val game = GameMode(this, this)
 
@@ -180,7 +180,7 @@ class QingjianInputMethodService :
         Settings.preferences(this).registerOnSharedPreferenceChangeListener(settingsListener)
         cloud.start()
         clipboardWatcher.onChanged = { panel?.refreshClipboard() }
-        verification.start()
+        paste.start()
         clipboardWatcher.start()
         ClipboardSync.addListener(syncListener)
         ClipboardSync.apply(this)
@@ -189,7 +189,7 @@ class QingjianInputMethodService :
     override fun onDestroy() {
         AppLog.info("ime destroy")
         clipboardWatcher.stop()
-        verification.stop()
+        paste.stop()
         contacts.stop()
         ClipboardSync.removeListener(syncListener)
         Settings.preferences(this).unregisterOnSharedPreferenceChangeListener(settingsListener)
@@ -234,7 +234,7 @@ class QingjianInputMethodService :
         )
         this.panel = panel
         window.window?.let(panel::styleNavigationBar)
-        panel.view.post { if (this.panel === panel) verification.refresh() }
+        panel.view.post { if (this.panel === panel) paste.refresh() }
         showKeyboard()
         showSideItems(emptyList())
         game.wrap(target, settings, gameSettings, panel.view)?.let { frame ->
@@ -277,7 +277,7 @@ class QingjianInputMethodService :
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        verification.hide()
+        paste.hide()
         panel?.clearInlineSuggestions()
         composer.directInput = attribute.wantsDirectInput()
         composer.plainPunctuation = attribute.wantsPlainPunctuation()
@@ -306,7 +306,7 @@ class QingjianInputMethodService :
         // 上次读通讯录时系统给了空结果（「仅在使用中允许」时后台读不到），键盘弹出时再读
         contacts.retryIfEmpty()
         clipboardWatcher.capture()
-        verification.refresh()
+        paste.refresh()
         // 进程可能刚被系统杀过又拉起，或开关刚改过；顺便补一轮
         ClipboardSync.apply(this)
         ClipboardSync.changed()
@@ -337,12 +337,12 @@ class QingjianInputMethodService :
         voice.cancel()
         closeEditor()
         panel?.close()
-        verification.hide()
+        paste.hide()
         composer.abandon()
     }
 
     override fun onFinishInput() {
-        verification.hide()
+        paste.hide()
         panel?.clearInlineSuggestions()
         super.onFinishInput()
     }
@@ -458,9 +458,9 @@ class QingjianInputMethodService :
         )
     }
 
-    override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat)
+    override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat).also { paste.onTyping() }
 
-    override fun onKeyChoice(text: String) = composer.onKeyChoice(text)
+    override fun onKeyChoice(text: String) = composer.onKeyChoice(text).also { paste.onTyping() }
 
     override fun onLanguageChoice(index: Int) = composer.chooseLanguage(Language.entries[index])
 
@@ -524,7 +524,7 @@ class QingjianInputMethodService :
         if (candidates && composer.singleChars) composer.toggleSingleChars()
     }
 
-    override fun commitText(text: String) = composer.commitPanelText(text)
+    override fun commitText(text: String) = composer.commitPanelText(text).also { paste.onTyping() }
 
     override fun commitSymbol(text: String) = composer.commitPanelSymbol(text)
 
@@ -755,7 +755,7 @@ class QingjianInputMethodService :
 
     override fun onVoiceRelease(cancel: Boolean) = voice.release(cancel)
 
-    override fun onSwipe(input: String) = composer.onSwipe(input)
+    override fun onSwipe(input: String) = composer.onSwipe(input).also { paste.onTyping() }
 
     override fun onBackspaceDown() = composer.onBackspaceDown()
 

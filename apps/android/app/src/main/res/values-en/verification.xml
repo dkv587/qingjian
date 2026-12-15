@@ -5,4 +5,14 @@
     <string name="verification_clipboard_title">Suggest copied codes</string>
     <string name="verification_clipboard_note">Temporarily suggest copied codes. Text labeled as a verification code stays out of history; plain numbers follow your history setting. Sensitive digits stay hidden</string>
     <string name="otp_suggestion">Insert verification code %1$s</string>
+    <string name="smart_clipboard_title">Smart clipboard</string>
+    <string name="smart_clipboard_note">Suggest pasting for two minutes after copying. Only the type is shown. Paste, dismiss, or start typing to hide it.</string>
+    <string name="smart_paste_text">Paste text</string>
+    <string name="smart_paste_link">Paste link</string>
+    <string name="smart_paste_phone">Paste phone number</string>
+    <string name="smart_paste_tracking">Paste tracking number</string>
+    <string name="smart_paste_dismiss">Dismiss paste suggestion</string>
+    <string name="smart_paste_phone_short">Phone</string>
+    <string name="smart_paste_tracking_short">Tracking</string>
+    <string name="smart_paste_short">Paste</string>
 </resources>

@@ -6,7 +6,6 @@ import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.store.SettingChoices
 import app.qingjian.inputmethod.settings.Settings
-import app.qingjian.inputmethod.verification.Inbox
 import app.qingjian.inputmethod.verification.Sources
 
 /** 剪贴板二级页：记不记录、最多存多少条、代码高亮，底下是局域网同步的入口。 */
@@ -28,12 +27,17 @@ class ClipboardSettingsActivity : PageActivity() {
         )
         val sync = getString(if (ClipboardSync.enabled(this)) R.string.value_on else R.string.value_off)
         return listOf(
+            ui.group(
+                null,
+                ui.toggle(R.string.smart_clipboard_title, R.string.smart_clipboard_note, Sources.smart(this)) {
+                    prefs.edit().putBoolean(Sources.SMART, it).apply()
+                },
+            ),
             ui.group(null, rows),
             ui.group(
                 R.string.verification_section,
                 ui.toggle(R.string.verification_clipboard_title, R.string.verification_clipboard_note, Sources.clipboard(this)) {
                     prefs.edit().putBoolean(Sources.CLIPBOARD, it).apply()
-                    if (!it) Inbox.clear()
                 },
             ),
             ui.group(

@@ -1,17 +1,18 @@
 package app.qingjian.inputmethod.clipboard
 
-import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.store.ClipboardStore
-import app.qingjian.inputmethod.core.store.Otp
+import app.qingjian.inputmethod.core.store.PasteHint
 import app.qingjian.inputmethod.settings.Settings
-import app.qingjian.inputmethod.verification.Sources
 import app.qingjian.inputmethod.verification.Inbox
+import app.qingjian.inputmethod.verification.Sources
+import app.qingjian.inputmethod.verification.Suggestion
 import kotlin.concurrent.thread
 
 /**
@@ -27,7 +28,7 @@ class ClipboardWatcher(private val context: Context) {
     private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
     private var listening = false
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == null || key == Settings.KEY_RECORD_CLIPBOARD || key == Sources.CLIPBOARD) {
+        if (key == null || key == Settings.KEY_RECORD_CLIPBOARD || key == Sources.CLIPBOARD || key == Sources.SMART) {
             updateListening()
             capture()
         }
@@ -45,13 +46,14 @@ class ClipboardWatcher(private val context: Context) {
     }
 
     private fun updateListening() {
-        val enabled = preferences.getBoolean(Settings.KEY_RECORD_CLIPBOARD, true) || Sources.clipboard(context)
+        val enabled = preferences.getBoolean(Settings.KEY_RECORD_CLIPBOARD, true) ||
+            Sources.clipboard(context) || Sources.smart(context)
         if (listening == enabled) return
         listening = enabled
         if (enabled) {
             manager?.addPrimaryClipChangedListener(listener)
         } else {
-            // 系统派发剪贴板变化也会记访问记录，两项都关时连监听一起撤掉。
+            // 系统派发剪贴板变化也会记访问记录，三项都关时连监听一起撤掉。
             manager?.removePrimaryClipChangedListener(listener)
             Inbox.clear()
         }
@@ -61,7 +63,8 @@ class ClipboardWatcher(private val context: Context) {
     fun capture() {
         val settings = Settings.load(context)
         val suggestCodes = Sources.clipboard(context)
-        if (!settings.recordClipboard && !suggestCodes) {
+        val smart = Sources.smart(context)
+        if (!settings.recordClipboard && !suggestCodes && !smart) {
             Inbox.clear()
             return
         }
@@ -72,15 +75,15 @@ class ClipboardWatcher(private val context: Context) {
         }
         val item = clip.getItemAt(0)
         val text = item.text?.toString()
-        val code = if (suggestCodes) text?.let(Otp::detect) else null
-        // 裸数字可以提示，但年份、金额无法与验证码区分，仍按原设置记录历史。
         val timestamp = clip.description.timestamp
-        if (code != null && timestamp > 0) {
-            Inbox.offer(timestamp.toString(), code.code, sensitive(clip.description), timestamp + 120_000L)
-        } else {
-            Inbox.clear()
-        }
-        if (!settings.recordClipboard || sensitive(clip.description) || code?.contextual == true) return
+        val masked = sensitive(clip.description)
+        val hint = if (suggestCodes || (smart && !masked)) text?.let(PasteHint::detect) else null
+        val suggestion = if (hint != null && clip.itemCount == 1 && item.uri == null) {
+            Suggestion(timestamp, hint, masked).takeIf { it.enabled(suggestCodes, smart) }
+        } else null
+        Inbox.offer(suggestion)
+        // 有明确验证码上下文的内容不进历史。单独复制的数字可能是金额，沿用历史设置。
+        if (!settings.recordClipboard || masked || hint?.contextual == true) return
         if (!firstSeen(timestamp)) return
         val uri = item.uri
         val mime = uri?.let { runCatching { context.contentResolver.getType(it) }.getOrNull() }
@@ -105,6 +108,17 @@ class ClipboardWatcher(private val context: Context) {
             ClipboardSync.changed()
         }
         onChanged?.invoke()
+    }
+
+    /** 提示不留原文。点按时核对同一次复制、类别和敏感标记，防止剪贴板替换后误粘贴。 */
+    fun textFor(item: Suggestion): String? {
+        if (Inbox.current() !== item || !item.enabled(Sources.clipboard(context), Sources.smart(context))) return null
+        val clip = runCatching { manager?.primaryClip }.getOrNull() ?: return null
+        if (clip.itemCount != 1 || clip.description.timestamp != item.timestamp) return null
+        if (clip.getItemAt(0).uri != null || sensitive(clip.description) != item.masked) return null
+        val text = clip.getItemAt(0).text?.toString() ?: return null
+        if (PasteHint.detect(text) != item.hint) return null
+        return item.hint.code ?: text
     }
 
     /** 记进去了一条（剪贴板面板开着时重读）。 */

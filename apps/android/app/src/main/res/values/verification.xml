@@ -5,4 +5,14 @@
     <string name="verification_clipboard_title">提示复制的验证码</string>
     <string name="verification_clipboard_note">临时提示复制的验证码；带「验证码」等字样的内容不记历史，纯数字照常记录。敏感内容隐藏数字</string>
     <string name="otp_suggestion">插入验证码 %1$s</string>
+    <string name="smart_clipboard_title">智能剪贴板</string>
+    <string name="smart_clipboard_note">复制后两分钟内提示粘贴，只显示类型。粘贴、关闭或打字后收起。</string>
+    <string name="smart_paste_text">粘贴文字</string>
+    <string name="smart_paste_link">粘贴链接</string>
+    <string name="smart_paste_phone">粘贴手机号</string>
+    <string name="smart_paste_tracking">粘贴快递单号</string>
+    <string name="smart_paste_dismiss">关闭本次粘贴提示</string>
+    <string name="smart_paste_phone_short">粘贴号码</string>
+    <string name="smart_paste_tracking_short">粘贴单号</string>
+    <string name="smart_paste_short">粘贴</string>
 </resources>

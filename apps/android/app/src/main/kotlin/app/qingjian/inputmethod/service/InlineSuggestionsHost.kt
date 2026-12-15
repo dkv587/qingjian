@@ -1,4 +1,4 @@
-//! 工具栏中间的验证码与系统自动填充胶囊，横向滚动且不占用两端入口。
+//! 工具栏中间的粘贴、验证码与系统自动填充胶囊，横向滚动且不占用两端入口。
 
 package app.qingjian.inputmethod.service
 
@@ -27,6 +27,7 @@ import androidx.autofill.inline.common.ImageViewStyle
 import androidx.autofill.inline.common.TextViewStyle
 import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
+import app.qingjian.inputmethod.core.store.PasteKind
 import app.qingjian.inputmethod.theme.Palette
 
 /** 自动填充内容由系统托管；这里只控制胶囊排列与触摸，不读取账号或密码。 */
@@ -39,7 +40,7 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
     }
-    private var otp: View? = null
+    private var local: View? = null
     private val viewport = Rect()
     private val location = IntArray(2)
 
@@ -59,9 +60,9 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
     fun show(response: InlineSuggestionsResponse) {
         responseGeneration++
         for (index in row.childCount - 1 downTo 0) {
-            if (row.getChildAt(index) !== otp) row.removeViewAt(index)
+            if (row.getChildAt(index) !== local) row.removeViewAt(index)
         }
-        onChanged?.invoke()
+        refreshRow()
         val generation = responseGeneration
         // 先放占位，加载回调即使乱序返回也按服务原本的顺序排列。
         response.inlineSuggestions.forEach { suggestion ->
@@ -77,7 +78,7 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
                     val size = content.layoutParams
                     slot.addView(content, FrameLayout.LayoutParams(size.width, size.height, Gravity.CENTER))
                     slot.visibility = VISIBLE
-                    onChanged?.invoke()
+                    refreshRow()
                 }
             } catch (_: IllegalStateException) {
                 // 一个 InlineSuggestion 只能加载一次；不可用的条目留空，其余建议仍可用。
@@ -85,9 +86,39 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
         }
     }
 
+    // 系统填充服务有建议时让出中间位置，保留未使用的快捷粘贴直到过期。
+    private fun refreshRow() {
+        val chip = local as? PasteChip
+        val showChip = chip != null && (0 until row.childCount).none {
+            val child = row.getChildAt(it)
+            child !== chip && child.visibility == VISIBLE
+        }
+        chip?.visibility = if (showChip) VISIBLE else GONE
+        isFillViewport = showChip
+        row.gravity = if (showChip) Gravity.CENTER else Gravity.CENTER_VERTICAL
+        onChanged?.invoke()
+    }
+
+    fun showPaste(kind: PasteKind, action: () -> Unit, dismiss: () -> Unit) {
+        clearSuggestion()
+        local = PasteChip(context, palette, kind, action, dismiss).also {
+            row.addView(it, 0, itemParams().apply { marginEnd = 0 })
+        }
+        scrollTo(0, 0)
+        refreshRow()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // 横向滚动容器会以不限宽测量子项。粘贴和关闭必须在单手模式下也同时可见。
+        (local as? PasteChip)?.let {
+            it.fit((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(1))
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     fun showOtp(label: String, action: () -> Unit) {
-        clearOtp()
-        otp = TextView(context).apply {
+        clearSuggestion()
+        local = TextView(context).apply {
             text = label
             contentDescription = label
             setTextColor(palette.text)
@@ -99,24 +130,25 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
             setPadding(dp(14), 0, dp(14), 0)
             background = RippleDrawable(ColorStateList.valueOf(palette.accent), capsule(), null)
             isFocusable = false
-            setOnClickListener { clearOtp(); action() }
+            setOnClickListener { clearSuggestion(); action() }
         }.also { row.addView(it, 0, itemParams()) }
         scrollTo(0, 0)
-        onChanged?.invoke()
+        refreshRow()
     }
 
-    fun clearOtp() {
-        otp?.let(row::removeView)
-        otp = null
-        onChanged?.invoke()
+    fun clearSuggestion() {
+        val item = local ?: return
+        local = null
+        row.removeView(item)
+        refreshRow()
     }
 
     fun clear() {
         responseGeneration++
-        clearOtp()
+        clearSuggestion()
         row.removeAllViews()
         scrollTo(0, 0)
-        onChanged?.invoke()
+        refreshRow()
     }
 
     override fun onDetachedFromWindow() {

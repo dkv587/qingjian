@@ -25,9 +25,9 @@ fn limit(value: jint) -> usize {
     usize::try_from(value).unwrap_or(qingjian_learning::DEFAULT_CLIPBOARD_LIMIT)
 }
 
-/// 文字中的验证码及上下文标记；规则由 Core 共用，不要引擎句柄。
+/// 剪贴板提示类别与验证码上下文标记；规则由 Core 共用，不要引擎句柄。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_detectOtp<'local>(
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_detectPaste<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     text: JString<'local>,
@@ -35,7 +35,7 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_detectOtp<'loca
     let Ok(text) = env.get_string(&text).map(String::from) else {
         return std::ptr::null_mut();
     };
-    match catch_unwind(|| qingjian_core::otp::detect(&text)) {
+    match catch_unwind(|| qingjian_core::paste::Paste::detect(&text)) {
         Ok(Some(code)) => to_java(&env, &code),
         _ => std::ptr::null_mut(),
     }

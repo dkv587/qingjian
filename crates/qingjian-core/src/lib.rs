@@ -26,6 +26,7 @@ pub mod nine_key;
 pub mod otp;
 pub mod panel;
 pub mod parser;
+pub mod paste;
 pub mod punctuation;
 pub mod ranking;
 pub mod root_chart;

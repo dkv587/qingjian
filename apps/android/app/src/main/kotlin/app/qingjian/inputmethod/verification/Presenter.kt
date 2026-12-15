@@ -1,4 +1,4 @@
-//! 将短期验证码接到当前输入框，集中管理刷新、过期和生命周期。
+//! 将本次复制的快捷操作接到输入框，统一处理显示、点击和过期。
 
 package app.qingjian.inputmethod.verification
 
@@ -12,6 +12,7 @@ class Presenter(
     private val service: InputMethodService,
     private val panel: () -> InputPanel?,
     private val editingInternally: () -> Boolean,
+    private val textFor: (Suggestion) -> String?,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val refreshLater = Runnable { refresh() }
@@ -27,28 +28,42 @@ class Presenter(
 
     fun hide() {
         handler.removeCallbacks(refreshLater)
-        panel()?.inlineSuggestions?.clearOtp()
+        panel()?.inlineSuggestions?.clearSuggestion()
     }
 
-    private fun canOffer(): Boolean {
+    fun onTyping() {
+        val item = Inbox.current() ?: return
+        if (!item.isCode && canOffer(item)) Inbox.consume(item)
+    }
+
+    private fun canOffer(item: Suggestion): Boolean {
         val info = service.currentInputEditorInfo ?: return false
         return panel() != null && service.isInputViewShown && !editingInternally() &&
-            acceptsVerificationCode(info.inputType, info.imeOptions)
+            acceptsPaste(info.inputType, info.imeOptions, item.hint.kind)
     }
 
     fun refresh() {
         handler.removeCallbacks(refreshLater)
-        if (!Sources.clipboard(service)) Inbox.clear()
         val item = Inbox.current()
-        if (!canOffer() || item == null) {
-            panel()?.inlineSuggestions?.clearOtp()
+        if (item == null || !canOffer(item)) {
+            hide()
             return
         }
-        val label = if (item.masked) service.getString(R.string.verification_code_masked)
-            else service.getString(R.string.otp_suggestion, item.code)
-        panel()?.inlineSuggestions?.showOtp(label) {
-            if (canOffer() && Inbox.current() === item &&
-                service.currentInputConnection?.commitText(item.code, 1) == true) Inbox.consume(item)
+        val host = panel()?.inlineSuggestions ?: return
+        val action = {
+            if (canOffer(item) && panel()?.bar?.acceptsSuggestions == true) {
+                val text = textFor(item)
+                if (text == null || service.currentInputConnection?.commitText(text, 1) == true) {
+                    Inbox.consume(item)
+                }
+            }
+        }
+        if (item.isCode) {
+            val label = if (item.masked) service.getString(R.string.verification_code_masked)
+                else service.getString(R.string.otp_suggestion, item.hint.code)
+            host.showOtp(label, action)
+        } else {
+            host.showPaste(item.hint.kind, action) { Inbox.consume(item) }
         }
         handler.postDelayed(refreshLater, (item.expiresAt - System.currentTimeMillis()).coerceAtLeast(1))
     }

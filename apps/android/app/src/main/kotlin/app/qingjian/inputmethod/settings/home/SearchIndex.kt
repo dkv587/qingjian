@@ -97,6 +97,8 @@ object SearchIndex {
             R.string.contact_details_title to R.string.contact_details_note,
         ) + page(
             ClipboardSettingsActivity::class.java, R.string.section_clipboard,
+            R.string.smart_clipboard_title to R.string.smart_clipboard_note,
+            R.string.verification_clipboard_title to R.string.verification_clipboard_note,
             R.string.record_clipboard_title to R.string.record_clipboard_note,
             R.string.clipboard_limit to null,
             R.string.code_highlight_title to R.string.code_highlight_note,
