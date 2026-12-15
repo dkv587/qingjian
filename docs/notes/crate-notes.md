@@ -552,6 +552,8 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 
 `ToolbarLayout` 根据两端按钮之间的距离计算工具栏可见数量，横屏时先预留布局和悬浮按钮的位置。绘制、点击和横滑共用这套间距，见 [Android 工具栏](android.md)。
 
+Android「数据」页由 `settings/storage/StorageUsage` 按文件元数据统计空间。更新安装包、已安装词库与用户数据不参与缓存清理，见 [Android 数据管理](android.md#高级)。
+
 Android 的 `keyboard/landscape` 复用原键盘和候选条，分栏、全宽和换边只重新排版。分栏里的常用词直接提交，候选按原下标选择。横屏工具栏的悬浮按钮写入 `game_apps`，仅对当前应用的横屏生效。
 
 Android 的 `service/floating` 在输入法窗口内等比缩放整块输入视图，触摸区按缩放后的位置和大小交给系统。位置比例和宽度按应用与屏幕方向保存，旧 `game_apps` 仅用于横屏，重新启用后改用 `floating_apps`。

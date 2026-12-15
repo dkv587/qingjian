@@ -15,6 +15,7 @@ import app.qingjian.inputmethod.settings.page.DictionariesActivity
 import app.qingjian.inputmethod.settings.page.FloatingKeyboardActivity
 import app.qingjian.inputmethod.settings.page.InputSettingsActivity
 import app.qingjian.inputmethod.settings.page.KeyboardSettingsActivity
+import app.qingjian.inputmethod.settings.page.StorageActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 
 /**
@@ -123,6 +124,9 @@ object SearchIndex {
             R.string.voice_provider to R.string.voice_provider_local,
             R.string.voice_resource to null,
             R.string.voice_key to null,
+        ) + page(
+            StorageActivity::class.java, R.string.storage_title,
+            R.string.storage_title to R.string.storage_summary,
         ) + page(
             AdvancedActivity::class.java, R.string.page_advanced,
             R.string.export_title to R.string.export_short_note,

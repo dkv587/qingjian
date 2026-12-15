@@ -28,6 +28,9 @@ class AdvancedActivity : PageActivity() {
     private var exporting = false
 
     override fun content(): List<View> = listOf(
+        ui.group(null, ui.button(R.string.storage_title, R.string.storage_summary) {
+            startActivity(Intent(this, StorageActivity::class.java))
+        }),
         ui.group(
             null,
             ui.button(R.string.export_title, R.string.export_short_note, busy = getString(R.string.export_running).takeIf { exporting }) { pickTarget() },

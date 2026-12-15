@@ -1,0 +1,33 @@
+<resources>
+    <string name="storage_title">Storage</string>
+    <string name="storage_summary">Review usage and clear temporary files or old logs</string>
+    <string name="storage_used">Space used</string>
+    <string name="storage_app">App</string>
+    <string name="storage_bundled">Built-in language data</string>
+    <string name="storage_voice">Offline speech model and engine</string>
+    <string name="storage_dicts">Added dictionaries</string>
+    <string name="storage_clipboard">Clipboard and images</string>
+    <string name="storage_personal">Learning, stats and phrases</string>
+    <string name="storage_updates">App updates</string>
+    <string name="storage_temporary">Temporary files</string>
+    <string name="storage_logs">Diagnostic logs</string>
+    <string name="storage_other">Settings and other data</string>
+    <string name="storage_scanning">Measuring storage…</string>
+    <string name="storage_incomplete">Some files could not be measured. Only accessible files are included.</string>
+    <string name="storage_failed">Could not measure storage</string>
+    <string name="storage_retry">Try again</string>
+    <string name="storage_cleanup">Available cleanup</string>
+    <string name="storage_working">Cleaning up…</string>
+    <string name="storage_empty">Cleanup</string>
+    <string name="storage_safe">Nothing to clear</string>
+    <string name="storage_policy">Only temporary dictionary files, shared log archives and old logs over 24 hours old are eligible. Dictionaries, personal data and app updates are kept.</string>
+    <string name="storage_note">Built-in data includes packaged and extracted files. Dictation saves no recordings. Android may report a different total.</string>
+    <string name="storage_clear_cache">Clear cache</string>
+    <string name="storage_clear_logs">Clear old logs</string>
+    <string name="storage_action">%1$s · %2$s</string>
+    <string name="storage_confirm">Clear about %1$s?</string>
+    <string name="storage_cache_note">Only temporary files over 24 hours old will be removed. Your dictionaries, clipboard, learning, settings and app updates will be kept.</string>
+    <string name="storage_logs_note">Delete old diagnostic logs over 24 hours old. The current log is kept. Export logs first if you need them for feedback.</string>
+    <string name="storage_freed">Cleared %1$s</string>
+    <string name="storage_partial">Cleared %1$s. Some files changed or could not be removed.</string>
+</resources>

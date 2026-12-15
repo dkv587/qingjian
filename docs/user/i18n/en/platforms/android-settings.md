@@ -84,7 +84,10 @@ The preview at the top of the page shows the current theme, light/dark mode and 
 
 ## Exporting and clearing
 
-设置 → 数据 (Settings → Data):
+Open 数据 (Data) on the home screen.
+
+- **Storage** shows an estimate of the space taken by the app and its files. Built-in language data includes both the packaged files and their extracted copies. The offline speech model and engine are bundled. Dictation saves no recordings.
+- **Clear cache** and **Clear old logs** appear separately when eligible files exist. Confirm to remove temporary dictionary files, shared log archives or old diagnostic logs over 24 hours old. The current log, pending updates, dictionaries, personal data, clipboard and settings are kept. Export old logs first if needed for feedback.
 
 - Export data: saves learned words, the vocabulary book, typing statistics and saved phrases as a zip file; choose where to save it in the system's save screen. Clipboard history and imported dictionaries aren't included.
 - Clear learning data: choose to clear typing habits (words you pick often, words you created, English words, your personal word order), the vocabulary book (all languages), or both; it takes effect immediately after confirming and can't be undone. Typing statistics, saved phrases, the clipboard, dictionaries and settings aren't affected.
