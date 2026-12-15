@@ -26,21 +26,6 @@ internal class LetterKeyPainter(private val palette: Palette, private val dp: Fl
         val width = b.width() - 6 * dp
         val h = b.height()
         when {
-            key is Key.Space && key.flick != null -> {
-                val unit = minOf(dp, h / 28f)
-                ink.color = palette.text
-                for (i in -3..3) {
-                    val half = when (kotlin.math.abs(i)) {
-                        0 -> 9f
-                        1 -> 5.5f
-                        2 -> 4f
-                        else -> 1.8f
-                    } * unit
-                    val cx = x + i * 3.4f * unit
-                    canvas.drawRoundRect(cx - unit, y - half, cx + unit, y + half, unit, unit, ink)
-                }
-                centered(canvas, "0", b.right - 9.5f * dp, b.top + style.hintCenter(h), style.hintSize(dp, h), palette.gloss, 164)
-            }
             key is Key.Digit ->
                 drawLetter(canvas, b, style, label, key.digit.toString(), key.digit == '1' && label == key.letters)
             key is Key.Letter ->
@@ -65,6 +50,7 @@ internal class LetterKeyPainter(private val palette: Palette, private val dp: Fl
                     else -> palette.text
                 }
                 draw(canvas, label, x, y, fit(label, minOf(size * scale * dp, h * 0.52f), width), color)
+                if (key is Key.Space) key.flick?.let { drawHint(canvas, b, style, it) }
             }
         }
     }
@@ -80,8 +66,12 @@ internal class LetterKeyPainter(private val palette: Palette, private val dp: Fl
         }
         val size = fit(widest, style.mainSize(dp, scale, h, split), b.width() - 6 * dp)
         draw(canvas, label, b.centerX(), b.top + style.mainCenter(dp, scale, h), size, palette.text)
-        if (hint.isEmpty()) return
-        val x = if (nine) b.right - 9.5f * dp else b.centerX()
+        if (hint.isNotEmpty()) drawHint(canvas, b, style, hint)
+    }
+
+    private fun drawHint(canvas: Canvas, b: RectF, style: LetterKeyStyle, hint: String) {
+        val h = b.height()
+        val x = if (style == LetterKeyStyle.NINE) b.right - 9.5f * dp else b.centerX()
         val alpha = if (palette.dark) 205 else 164
         centered(canvas, hint, x, b.top + style.hintCenter(h), style.hintSize(dp, h), palette.gloss, alpha)
     }

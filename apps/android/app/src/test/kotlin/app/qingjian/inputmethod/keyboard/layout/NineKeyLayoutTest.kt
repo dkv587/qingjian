@@ -28,7 +28,9 @@ class NineKeyLayoutTest {
         val enter = tall.last().last() as Key.Enter
         assertTrue(enter.tall)
         assertTrue((tall.first().first() as Key.Digit).symbolsWhenIdle)
-        assertEquals("0", tall.last().filterIsInstance<Key.Space>().single().flick)
+        val space = tall.last().filterIsInstance<Key.Space>().single()
+        assertEquals("青简", space.label)
+        assertEquals("0", space.flick)
         assertEquals(10f, tall[2].fold(KeyboardLayout.SIDE_WIDTH + enter.weight) { sum, key -> sum + key.weight }, 0.001f)
         assertTrue(!(rows.last().last() as Key.Enter).tall)
     }
