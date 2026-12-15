@@ -30,6 +30,7 @@ class FunctionPanel(
     headerHeight: Float,
     settings: Settings,
     private val toggleHand: () -> Unit,
+    private val compact: Boolean,
 ) : PanelView(context, palette, actions, headerHeight) {
     private inner class Tool(
         val icon: Icon,
@@ -61,8 +62,8 @@ class FunctionPanel(
             Tool(Icon.CURSOR, R.string.toolbox_edit) { openPanel(PanelKind.EDIT) },
         ),
         listOfNotNull(
-            if (actions.floatingKeyboard == true) null else Tool(Icon.RESIZE, R.string.toolbox_height) { startResize() },
-            if (actions.floatingKeyboard == true) null else
+            if (compact) null else Tool(Icon.RESIZE, R.string.toolbox_height) { startResize() },
+            if (compact) null else
                 Tool(Icon.ONE_HAND, R.string.hand_mode, settings.handMode != HandMode.STANDARD) { toggleHand() },
             Tool(Icon.PALETTE, R.string.toolbox_skin) { openSettings(AppearanceActivity::class.java) },
             Tool(Icon.TUNE, R.string.toolbox_keyboard) { openSettings(KeyboardSettingsActivity::class.java) },

@@ -12,6 +12,7 @@ internal class CandidateRows(
     columnWidth: Float,
     codes: List<String> = emptyList(),
     prefix: String = "",
+    reserveBackspace: Boolean = true,
 ) {
     val cells = mutableListOf<CandidateCell>()
     val scrollRows: Int
@@ -26,14 +27,14 @@ internal class CandidateRows(
                 row++
                 column = 0
             }
-            if (row == visibleRows - 1 && column + span >= columns) {
+            if (reserveBackspace && row == visibleRows - 1 && column + span >= columns) {
                 row++
                 column = 0
             }
             cells += CandidateCell(index, row, column, span)
             column += span
         }
-        val extra = if (column == columns) 1 else 0
+        val extra = if (reserveBackspace && column == columns) 1 else 0
         scrollRows = (row + 1 + extra - visibleRows).coerceAtLeast(0)
     }
 }

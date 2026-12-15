@@ -31,7 +31,6 @@ import org.json.JSONObject
 import app.qingjian.inputmethod.contacts.ContactsSync
 import app.qingjian.inputmethod.core.AppLog
 import app.qingjian.inputmethod.core.Engine
-import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.store.ClipboardStore
 import app.qingjian.inputmethod.core.store.PhraseItem
@@ -209,17 +208,7 @@ class QingjianInputMethodService :
         val normal = Settings.load(this)
         val settings = if (target == null) normal else
             normal.copy(heightPercent = FloatingKeyboard.HEIGHT_PERCENT, fullscreenAdapt = false)
-        composer.layout = settings.layout
-        composer.traditional = settings.traditional
-        composer.keepChinese = settings.keepChinese
-        composer.shuangpinScheme = settings.shuangpinScheme
-        composer.shuangpinRawPreedit = settings.shuangpinRawPreedit
-        composer.wubiMixed = settings.wubiMixed
-        composer.wubiClearOnEmpty = settings.wubiClearOnEmpty
-        composer.options = settings.inputOptions.let { options ->
-            if (floatingSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
-        }
-        composer.englishCandidates = settings.englishCandidates
+        composer.configure(settings, hideGlosses = floatingSettings?.glosses == false)
         engine.setAppearance(settings.theme, settings.textSize.scale)
         cloud.sync(settings)
         // 悬浮与停靠沿用同一套方案，重设会把未选的拼音原样提交。
@@ -247,8 +236,8 @@ class QingjianInputMethodService :
         return panel.view
     }
 
-    /** 悬浮键盘不进横屏的全屏编辑，其余照系统的判断。 */
-    override fun onEvaluateFullscreenMode(): Boolean = floating.target() == null && super.onEvaluateFullscreenMode()
+    /** 横屏保留原应用的输入框，避免 Android 全屏编辑层盖住聊天或游戏。 */
+    override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
@@ -265,7 +254,7 @@ class QingjianInputMethodService :
 
     override val floatingKeyboard: Boolean? get() = floating.enabledHere
 
-    override fun toggleFloatingKeyboard() = floating.toggle()
+    override fun toggleFloatingKeyboard(landscapeOnly: Boolean) = floating.toggle(landscapeOnly)
 
     /** 深浅色跟着系统变。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -286,6 +275,7 @@ class QingjianInputMethodService :
         selectionEnd = attribute.initialSelEnd
         if (!(restarting && composer.resume())) composer.abandon()
         if (attribute.wantsNumbers()) composer.showNumbers()
+        panel?.allowSplit(composer.canSplit && editor?.lettersOnly != true)
     }
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
@@ -388,7 +378,7 @@ class QingjianInputMethodService :
         shownPreedit = preedit
         panel?.keyboard?.setComposing(preedit.isNotEmpty())
         shownCandidates = candidates
-        panel?.bar?.show(preedit, candidates)
+        panel?.showComposition(preedit, candidates)
         if (panel?.openPanel == PanelKind.CANDIDATES) {
             // 组句结束（preedit 已空）即自动收起展开面板回到主键盘，即使上屏后联想仍带出了 candidates
             if (preedit.isEmpty() || candidates.isEmpty()) {
@@ -414,6 +404,7 @@ class QingjianInputMethodService :
 
     override fun showKeyboard() {
         val panel = panel ?: return
+        panel.allowSplit(composer.canSplit && editor?.lettersOnly != true)
         val keyboard = panel.keyboard
         val settings = panel.settings
         keyboard.setComposing(shownPreedit.isNotEmpty())

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import app.qingjian.inputmethod.R
 
-/** 悬浮键盘沿用游戏键盘的外观设置，旧的应用名单仅在横屏生效，手动重新开启后两种方向都生效。 */
+/** 悬浮键盘沿用游戏键盘的外观设置，横屏快捷键沿用只在横屏生效的应用名单。 */
 data class FloatingKeyboard(
     val enabled: Boolean,
     val transparency: Int,
@@ -45,7 +45,7 @@ data class FloatingKeyboard(
         const val KEY_TRANSPARENCY = "game_transparency"
         const val KEY_GLOSSES = "game_glosses"
         private const val KEY_SIZE = "game_size"
-        private const val LEGACY_APPS = "game_apps"
+        private const val LANDSCAPE_APPS = "game_apps"
         private const val KEY_APPS = "floating_apps"
         private const val KEY_SEEN = "game_seen"
         private const val PREFIX = "floating_position:"
@@ -55,14 +55,14 @@ data class FloatingKeyboard(
 
         fun load(context: Context): FloatingKeyboard {
             val prefs = Settings.preferences(context)
-            val legacy = prefs.getStringSet(LEGACY_APPS, null).orEmpty()
+            val wide = prefs.getStringSet(LANDSCAPE_APPS, null).orEmpty()
             return FloatingKeyboard(
                 enabled = prefs.getBoolean(KEY_ENABLED, true),
                 transparency = prefs.getInt(KEY_TRANSPARENCY, 0).coerceIn(0, TRANSPARENCY_MAX),
                 size = Size.entries.firstOrNull { it.name == prefs.getString(KEY_SIZE, null) } ?: Size.MEDIUM,
                 glosses = prefs.getBoolean(KEY_GLOSSES, false),
-                apps = prefs.getStringSet(KEY_APPS, null).orEmpty() + legacy,
-                landscapeOnly = legacy,
+                apps = prefs.getStringSet(KEY_APPS, null).orEmpty() + wide,
+                landscapeOnly = wide,
             )
         }
 
@@ -71,12 +71,13 @@ data class FloatingKeyboard(
 
         fun wanted(context: Context, app: String) = load(context).applies(app, landscape(context))
 
-        fun setApp(context: Context, app: String, on: Boolean) {
+        fun setApp(context: Context, app: String, on: Boolean, landscapeOnly: Boolean = false) {
             val prefs = Settings.preferences(context)
             val apps = prefs.getStringSet(KEY_APPS, null).orEmpty()
+            val wide = prefs.getStringSet(LANDSCAPE_APPS, null).orEmpty()
             prefs.edit()
-                .putStringSet(LEGACY_APPS, prefs.getStringSet(LEGACY_APPS, null).orEmpty() - app)
-                .putStringSet(KEY_APPS, if (on) apps + app else apps - app)
+                .putStringSet(LANDSCAPE_APPS, if (on && landscapeOnly) wide + app else wide - app)
+                .putStringSet(KEY_APPS, if (on && !landscapeOnly) apps + app else apps - app)
                 .apply()
         }
 

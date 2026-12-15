@@ -50,6 +50,8 @@ class Toolbar(
         return layout
     }
 
+    fun toolsStart(viewWidth: Int) = layoutFor(viewWidth).left
+
     fun maxOffset(viewWidth: Int) = layoutFor(viewWidth).maxOffset
 
     fun snapped(offset: Float, viewWidth: Int) = layoutFor(viewWidth).snapped(offset)

@@ -1,0 +1,15 @@
+<resources>
+    <string name="landscape_layout">横屏布局</string>
+    <string name="landscape_split">分栏</string>
+    <string name="landscape_full">全宽</string>
+    <string name="landscape_swap">左右互换</string>
+    <string name="landscape_to_split">切换到分栏</string>
+    <string name="landscape_to_full">切换到全宽</string>
+    <string name="landscape_empty">暂无候选</string>
+    <string-array name="landscape_words" translatable="false">
+        <item>的</item><item>了</item><item>我</item><item>你</item><item>是</item><item>吗</item>
+        <item>好</item><item>啊</item><item>有</item><item>吧</item><item>就</item><item>在</item>
+        <item>去</item><item>没</item><item>要</item><item>不</item><item>都</item><item>没有</item>
+        <item>说</item><item>这个</item><item>可以</item><item>一下</item><item>谢谢</item><item>收到</item>
+    </string-array>
+</resources>

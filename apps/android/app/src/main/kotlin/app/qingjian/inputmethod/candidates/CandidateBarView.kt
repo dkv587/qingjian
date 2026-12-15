@@ -91,9 +91,21 @@ class CandidateBarView(
     private val expandIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
 
     private val undoShown: Boolean get() = strip.candidates.singleOrNull()?.undo == true
-    private val expandable: Boolean get() = !undoShown && strip.candidates.isNotEmpty()
+    private val expandable: Boolean get() = !undoShown && !sideSuggestions && strip.candidates.isNotEmpty()
 
-    /** 显示的是工具栏：横滑滑的是它中间那排图标，不是整条。 */
+    internal var divided = false
+        set(value) {
+            if (value == field) return
+            field = value
+            scroller.forceFinished(true)
+            scrollTo(0, 0)
+            invalidate()
+        }
+
+    // 开启译词时保留原候选条。关闭后让侧栏选词，顶部专供拼音光标，联想时恢复工具栏。
+    private val sideOnly get() = divided && strip.onBoard && !undoShown
+    private val sideSuggestions get() = sideOnly && !strip.hasPreedit && !strip.isEmpty
+
     /** 工具栏位置上的一句提示与点它要做的事；null 是没有提示。几秒后、出候选或点过就收起。 */
     private var notice: Pair<String, () -> Unit>? = null
     private val clearNotice = Runnable {
@@ -102,16 +114,17 @@ class CandidateBarView(
         onToolbarStateChanged?.invoke()
     }
 
-    private val toolbarShown: Boolean get() = !resizing && strip.isEmpty && notice == null
+    internal val toolbarShown: Boolean get() = !resizing && (strip.isEmpty || sideSuggestions) && notice == null
 
     /** 中间的系统建议只在工具栏状态出现，不盖住组句、提示和高度手柄。 */
-    val acceptsSuggestions: Boolean get() = toolbarShown
+    val acceptsSuggestions: Boolean get() = toolbarShown && strip.isEmpty
 
     fun setHandMode(mode: HandMode) {
         toolbar.handMode = mode
         invalidate()
     }
 
+    val toolsStart: Float get() = toolbar.toolsStart(width)
     val toolbarEdgeWidth: Int get() = toolbar.edgeWidth.toInt()
     var onToolbarStateChanged: (() -> Unit)? = null
     var toolsReplaced: Boolean = false
@@ -248,13 +261,13 @@ class CandidateBarView(
     override fun onDraw(canvas: Canvas) = when {
         resizing -> resizeHandle.draw(canvas, width)
         undoShown -> toolbar.draw(canvas, width, undo = true)
-        strip.isEmpty && notice != null -> toolbar.drawNotice(canvas, width, notice!!.first)
-        strip.isEmpty -> toolbar.draw(canvas, width, showTools = !toolsReplaced)
+        (strip.isEmpty || sideSuggestions) && notice != null -> toolbar.drawNotice(canvas, width, notice!!.first)
+        strip.isEmpty || sideSuggestions -> toolbar.draw(canvas, width, showTools = !toolsReplaced)
         else -> drawCandidates(canvas)
     }
 
     private fun drawCandidates(canvas: Canvas) {
-        strip.draw(canvas, scrollX, stripWidth)
+        if (sideOnly) strip.drawPreedit(canvas, stripWidth) else strip.draw(canvas, scrollX, stripWidth)
         if (expandable) drawExpand(canvas)
         if (!strip.onBoard) {
             canvas.drawRect(scrollX.toFloat(), height - divider.strokeWidth, scrollX + width.toFloat(), height.toFloat(), divider)
@@ -267,7 +280,7 @@ class CandidateBarView(
         popup.showing -> onPopupTouch(event)
         else -> {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                onPreedit = !strip.isEmpty && strip.caretAt(event.x, event.y) >= 0
+                onPreedit = !strip.isEmpty && caretAt(event.x, event.y) >= 0
                 dragCaret = -1
                 // 长按一触发 GestureDetector 就不再给拖动；按在拼音行上先停一停再拖也要跟
                 gestures.setIsLongpressEnabled(!onPreedit)
@@ -285,7 +298,7 @@ class CandidateBarView(
         val left = scrollX + stripWidth.toFloat()
         expandFill.color = strip.background
         canvas.drawRect(left, 0f, scrollX + width.toFloat(), height.toFloat(), expandFill)
-        val cy = strip.expandCenter
+        val cy = if (sideOnly) barHeight / 2 else strip.expandCenter
         if (!strip.onBoard) {
             canvas.drawRect(left, cy - 12 * density, left + divider.strokeWidth, cy + 12 * density, divider)
         }
@@ -304,6 +317,12 @@ class CandidateBarView(
         listener.onMoveCaret(caret)
     }
 
+    private fun caretAt(x: Float, y: Float) = when {
+        !sideOnly -> strip.caretAt(x, y)
+        strip.hasPreedit && x < stripWidth -> strip.caretNear(x)
+        else -> -1
+    }
+
     private fun tap(x: Float, y: Float) {
         if (undoShown) {
             when {
@@ -318,12 +337,13 @@ class CandidateBarView(
             return
         }
         // 拼音行钉在视口上，不随候选滚动，按视图坐标查
-        val caret = strip.caretAt(x, y)
+        val caret = caretAt(x, y)
         if (caret >= 0) {
             listener.onMoveCaret(caret)
             return
         }
-        if (!strip.isEmpty) {
+        if (sideOnly && strip.hasPreedit) return
+        if (!strip.isEmpty && !sideSuggestions) {
             strip.indexAt(x + scrollX).takeIf { it >= 0 }?.let(listener::onSelect)
             return
         }
@@ -347,8 +367,11 @@ class CandidateBarView(
      * 对应桌面端修饰键 + 数字。没有译文也删不了的候选不弹。
      */
     private fun openTranslations(event: MotionEvent) {
-        if (event.x >= stripWidth) return
-        val index = strip.indexAt(event.x + scrollX)
+        if (sideOnly || event.x >= stripWidth) return
+        openChoices(strip.indexAt(event.x + scrollX), event.rawX)
+    }
+
+    internal fun openChoices(index: Int, screenX: Float) {
         val candidate = strip.candidates.getOrNull(index) ?: return
         val senses = candidate.senses
         if (senses.isEmpty() && !candidate.forgettable) return
@@ -361,15 +384,17 @@ class CandidateBarView(
         forgetItem = if (candidate.forgettable) senses.size else -1
         forgetOnly = senses.isEmpty()
         // 只有「删除」时不预选，得滑上去才算，免得长按一松手就删了
-        popup.show(items, initial = if (senses.isEmpty()) -1 else 0, fingerScreenX = event.rawX, bottom = 0f)
+        popup.show(items, initial = if (senses.isEmpty()) -1 else 0, fingerScreenX = screenX, bottom = 0f)
     }
 
     /** 气泡开着：横向移动只用来选项，抬手上屏；往下滑进键盘算取消。 */
-    private fun onPopupTouch(event: MotionEvent): Boolean {
+    internal val choicesOpen get() = popup.showing
+
+    internal fun onPopupTouch(event: MotionEvent, localY: Float = event.y): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_MOVE ->
                 // 只有「删除」时手指得往上滑进气泡才算选中
-                popup.track(event.rawX, cancelled = event.y > height + 24 * density || (forgetOnly && event.y > 0))
+                popup.track(event.rawX, cancelled = localY > height + 24 * density || (forgetOnly && localY > 0))
 
             MotionEvent.ACTION_UP -> {
                 val index = popupIndex
@@ -398,7 +423,7 @@ class CandidateBarView(
         closePopup()
     }
 
-    private fun maxScroll(): Int = (strip.contentWidth - stripWidth).toInt().coerceAtLeast(0)
+    private fun maxScroll(): Int = if (sideOnly) 0 else (strip.contentWidth - stripWidth).toInt().coerceAtLeast(0)
 
     private companion object {
         const val NOTICE_MS = 5000L

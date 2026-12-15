@@ -129,6 +129,8 @@ class Composer(private val engine: Engine, private val host: Host) {
             if (engine.ready) apply(engine.setTraditional(value))
         }
 
+    val canSplit: Boolean get() = chinese && page == Page.LETTERS && !directInput
+
     /** 九宫格只管中文；英文模式退回全键盘。 */
     val nineKey: Boolean get() = layout == Settings.Layout.NINE_KEY && chinese
 
@@ -549,6 +551,20 @@ class Composer(private val engine: Engine, private val host: Host) {
         if (page == Page.NUMBERS) return
         page = Page.NUMBERS
         host.showKeyboard()
+    }
+
+    fun configure(settings: Settings, hideGlosses: Boolean) {
+        layout = settings.layout
+        traditional = settings.traditional
+        keepChinese = settings.keepChinese
+        shuangpinScheme = settings.shuangpinScheme
+        shuangpinRawPreedit = settings.shuangpinRawPreedit
+        wubiMixed = settings.wubiMixed
+        wubiClearOnEmpty = settings.wubiClearOnEmpty
+        options = settings.inputOptions.let { options ->
+            if (hideGlosses) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
+        }
+        englishCandidates = settings.englishCandidates
     }
 
     /** 引擎刚装好：补上输入方案与繁体开关。 */

@@ -60,6 +60,7 @@ object SearchIndex {
         ) + page(
             KeyboardSettingsActivity::class.java, R.string.page_keyboard,
             R.string.height_title to R.string.height_note,
+            R.string.landscape_layout to null,
             R.string.hand_mode to R.string.hand_note,
             R.string.hand_width to R.string.hand_width_note,
             R.string.fullscreen_title to R.string.fullscreen_note,

@@ -1,0 +1,9 @@
+<resources>
+    <string name="landscape_layout">Landscape</string>
+    <string name="landscape_split">Split</string>
+    <string name="landscape_full">Full width</string>
+    <string name="landscape_swap">Swap sides</string>
+    <string name="landscape_to_split">Split keyboard</string>
+    <string name="landscape_to_full">Full-width keyboard</string>
+    <string name="landscape_empty">No candidates</string>
+</resources>

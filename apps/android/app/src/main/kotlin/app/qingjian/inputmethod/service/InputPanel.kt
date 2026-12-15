@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.service
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.os.Build
 import android.view.MotionEvent
@@ -22,6 +23,8 @@ import app.qingjian.inputmethod.keyboard.KeyboardView
 import app.qingjian.inputmethod.keyboard.hand.HandAdjust
 import app.qingjian.inputmethod.keyboard.hand.HandFrame
 import app.qingjian.inputmethod.keyboard.hand.HandMode
+import app.qingjian.inputmethod.keyboard.landscape.LandscapeFrame
+import app.qingjian.inputmethod.keyboard.landscape.LandscapeLayout
 import app.qingjian.inputmethod.panel.CatalogPanel
 import app.qingjian.inputmethod.panel.EditPanel
 import app.qingjian.inputmethod.panel.FunctionPanel
@@ -53,19 +56,31 @@ class InputPanel(
     /** 悬浮键盘里浮着用：不接底下的操作条，也不让导航栏。 */
     private val floating: Boolean = false,
 ) {
-    var settings = settings
+    private val config = context.resources.configuration
+    private val wide = !floating && config.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val compact = wide || floating
+
+    private fun adjusted(value: Settings): Settings = if (wide) value.copy(
+        heightPercent = LandscapeLayout.heightPercent(config.screenHeightDp), fullscreenAdapt = false,
+    ) else value
+
+    var settings = adjusted(settings)
         private set
 
     private val palette = Palette.of(settings.theme, settings.appearance.dark(context))
 
     val bar = CandidateBarView(
         context, palette, settings.textSize.scale, stripSource,
-        if (floating) settings.toolbar - ToolbarTool.ONE_HAND - ToolbarTool.RESIZE else settings.toolbar, barListener,
-    ).apply { setHandMode(if (floating) HandMode.STANDARD else settings.handMode) }
+        when {
+            wide -> settings.toolbar - ToolbarTool.ONE_HAND - ToolbarTool.RESIZE - ToolbarTool.FLOATING
+            floating -> settings.toolbar - ToolbarTool.ONE_HAND - ToolbarTool.RESIZE
+            else -> settings.toolbar
+        }, barListener,
+    ).apply { setHandMode(if (compact) HandMode.STANDARD else settings.handMode) }
 
     /** Android 11 自动填充服务交给输入法的建议，内容由系统托管。 */
     val inlineSuggestions = InlineSuggestionsHost(context, palette)
-    val keyboard = KeyboardView(context, palette, settings, keyboardListener)
+    val keyboard = KeyboardView(context, palette, this.settings, keyboardListener)
 
     /** 开着的面板；null 是键盘。 */
     var openPanel: PanelKind? = null
@@ -74,7 +89,7 @@ class InputPanel(
     private var panelView: View? = null
 
     fun updateToolbox(next: Settings) {
-        settings = if (floating) next.copy(heightPercent = settings.heightPercent, fullscreenAdapt = false) else next
+        settings = if (compact) next.copy(heightPercent = settings.heightPercent, fullscreenAdapt = false) else next
         keyboard.updateGestures(settings)
         (panelView as? FunctionPanel)?.updateSettings(settings)
     }
@@ -82,6 +97,7 @@ class InputPanel(
     private fun refreshSuggestions() {
         val shown = bar.acceptsSuggestions && inlineSuggestions.hasSuggestions
         bar.toolsReplaced = shown
+        landscape?.refreshToolbar()
         inlineSuggestions.visibility = if (shown) View.VISIBLE else View.GONE
     }
 
@@ -97,8 +113,19 @@ class InputPanel(
         bar.onToolbarStateChanged = ::refreshSuggestions
     }
 
+    private val landscape = if (wide) LandscapeFrame(toolbar, bar, keyboard, palette, actions, settings.textSize.scale) else null
+
+    fun allowSplit(value: Boolean) {
+        landscape?.eligible = value
+    }
+
+    fun showComposition(preedit: String, candidates: List<Candidate>) {
+        bar.show(preedit, candidates)
+        landscape?.words?.show(preedit, candidates)
+    }
+
     // 顶排按键的气泡要画到候选条上，一路都不裁子视图
-    private val main = object : LinearLayout(context) {
+    private val main: View = landscape ?: object : LinearLayout(context) {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             if (adjustment != null && event.actionMasked == MotionEvent.ACTION_DOWN && event.y >= keyboard.top) {
                 finishAdjustment()
@@ -145,7 +172,7 @@ class InputPanel(
     }
 
     fun toggleHand() {
-        if (floating) return
+        if (compact) return
         close()
         selectHand(if (settings.handMode == HandMode.STANDARD) HandMode.RIGHT else HandMode.STANDARD)
     }
@@ -153,11 +180,11 @@ class InputPanel(
     fun updateHand(mode: HandMode, percent: Int) {
         if (mode != settings.handMode) finishAdjustment()
         settings = settings.copy(handMode = mode, handWidth = percent)
-        if (!floating) bar.setHandMode(mode)
+        if (!compact) bar.setHandMode(mode)
         handFrame?.update(mode, percent)
     }
 
-    private val handFrame = if (floating) null else HandFrame(
+    private val handFrame = if (compact) null else HandFrame(
         stack, palette, bar.barHeight.toInt(), settings.handMode, settings.handWidth, ::selectHand, ::adjustWidth,
     )
 
@@ -165,7 +192,7 @@ class InputPanel(
     private val bottomInset = navigationBarHeight(context)
 
     // 底部操作条显隐会改变窗口高度，等工具箱关掉再同步，避免连点时目标移动。
-    private val bottomActions = if (floating || (settings.bottomLeft == BottomAction.NONE && settings.bottomRight == BottomAction.NONE)) {
+    private val bottomActions = if (compact || (settings.bottomLeft == BottomAction.NONE && settings.bottomRight == BottomAction.NONE)) {
         null
     } else {
         BottomActionsView(context, palette, settings.bottomLeft, settings.bottomRight, onBottomAction)
@@ -225,7 +252,7 @@ class InputPanel(
         close()
         val header = bar.barHeight
         val panel = when (kind) {
-            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, ::toggleHand)
+            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, ::toggleHand, compact)
             PanelKind.KEYBOARDS -> {
                 val current = Settings.readLayout(Settings.preferences(context))
                 KeyboardPickerPanel(context, palette, actions, header, current)

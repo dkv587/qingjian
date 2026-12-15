@@ -548,6 +548,8 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 
 ## apps/android 工具栏
 
+Android 的 `keyboard/landscape` 复用原键盘和候选条，分栏、全宽和换边只重新排版。分栏里的常用词直接提交，候选按原下标选择。横屏工具栏的悬浮按钮写入 `game_apps`，仅对当前应用的横屏生效。
+
 Android 的 `service/floating` 在输入法窗口内等比缩放整块输入视图，触摸区按缩放后的位置和大小交给系统。位置比例和宽度按应用与屏幕方向保存，旧 `game_apps` 仅用于横屏，重新启用后改用 `floating_apps`。
 
 中文拼音的完整组句留在候选条。各布局的 `Frame.preedit_pinned` 起点都用 Unicode 码点数标出已选词与剩余拼音的分界，Android 仅将分界前的文字作为组合文字交给输入框。

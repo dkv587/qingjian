@@ -5,6 +5,7 @@ import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
 import app.qingjian.inputmethod.keyboard.hand.HandMode
+import app.qingjian.inputmethod.keyboard.landscape.LandscapeLayout
 import app.qingjian.inputmethod.settings.BottomAction
 import app.qingjian.inputmethod.settings.FloatingKeyboard
 import app.qingjian.inputmethod.settings.Settings
@@ -28,6 +29,11 @@ class KeyboardSettingsActivity : PageActivity() {
                         Settings.HEIGHT_MIN, Settings.HEIGHT_MAX, settings.heightPercent, step = 1,
                         format = { "$it%" },
                     ) { prefs.edit().putInt(Settings.KEY_HEIGHT, it).apply() },
+                    ui.segmentedRow(
+                        R.string.landscape_layout,
+                        listOf(getString(R.string.landscape_split), getString(R.string.landscape_full)),
+                        if (prefs.getBoolean(LandscapeLayout.KEY_SPLIT, true)) 0 else 1,
+                    ) { prefs.edit().putBoolean(LandscapeLayout.KEY_SPLIT, it == 0).apply() },
                     ui.segmentedRow(R.string.hand_mode, HandMode.entries.map { getString(it.label) }, settings.handMode.ordinal) {
                         prefs.edit().putString(Settings.KEY_HAND_MODE, HandMode.entries[it].name).apply()
                         rebuild()

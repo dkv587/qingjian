@@ -28,6 +28,7 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
     var candidates: List<Candidate> = emptyList()
         private set
 
+    val hasPreedit: Boolean get() = preedit.isNotEmpty()
     val isEmpty: Boolean get() = preedit.isEmpty() && candidates.isEmpty()
 
     /** 主题底色；还没画过为透明。 */
@@ -62,6 +63,17 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
 
     /** 拖动中：只按横坐标找最近的缝，手指上下偏出拼音行也照样跟。 */
     fun caretNear(x: Float): Int = image?.caretNear(x) ?: -1
+
+    /** 横屏分栏已有完整候选网格，顶部只取原拼音行。保留原宽度，让光标命中仍用同一套坐标。 */
+    fun drawPreedit(canvas: Canvas, width: Int) {
+        val frame = image ?: return
+        val h = frame.candidatesTop.coerceIn(0, frame.bitmap.height)
+        if (h == 0) return
+        src.set(0, 0, minOf(width, frame.bitmap.width), h)
+        dst.set(src)
+        dst.offset(0, ((barHeight - h) / 2).toInt())
+        canvas.drawBitmap(frame.bitmap, src, dst, null)
+    }
 
     /** [scrollX] 是视图已经滚过去的距离，画布已经按它平移过。 */
     fun draw(canvas: Canvas, scrollX: Int, viewWidth: Int) {

@@ -80,6 +80,14 @@ Letters you pass on a straight line and doubled letters (the ll in hello) don't 
 - The first swipe after turning it on prepares the word list first and is a little slower.
 - The 9-key keypad, double pinyin, Wubi, Zhuyin and Japanese don't support swipe typing.
 
+## Landscape keyboard
+
+Chinese input opens in split view by default in landscape. Tap a common word on the left or type on the right. As you type, the left pane shows candidates. Scroll vertically for more choices and tap to select.
+
+- Tap the arrows between the panes to swap sides. Use the layout button on the toolbar or **Keyboard → Landscape** to switch between Split and Full width. Qingjian remembers both the layout and the side you chose.
+- The floating button next to the layout button floats the keyboard in landscape only for this app. Tap the top-right arrows to dock it again. To float in both orientations, use the toolbox.
+- English input, number and password fields, and narrow windows use full width. Portrait keeps its own height and one-handed settings.
+
 ## Floating keyboard
 
 Tap the Qingjian logo and choose **Floating keyboard** on the second toolbox page. You can also add it to the toolbar. The keyboard follows your theme, works in both orientations and lets you tap the app outside its bounds.

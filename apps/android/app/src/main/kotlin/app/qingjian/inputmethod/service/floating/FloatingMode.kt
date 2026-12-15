@@ -70,7 +70,9 @@ class FloatingMode(private val context: Context, private val host: Host) : Float
         host.writeSettings { FloatingKeyboard.remember(context, packageName) }
     }
 
-    override fun toggle() {
+    override fun toggle() = toggle(landscapeOnly = false)
+
+    fun toggle(landscapeOnly: Boolean) {
         val app = host.editorPackage ?: return
         val on = enabledHere != true
         host.writeSettings {
@@ -78,7 +80,7 @@ class FloatingMode(private val context: Context, private val host: Host) : Float
                 FloatingKeyboard.remember(context, app)
                 Settings.preferences(context).edit().putBoolean(FloatingKeyboard.KEY_ENABLED, true).apply()
             }
-            FloatingKeyboard.setApp(context, app, on)
+            FloatingKeyboard.setApp(context, app, on, landscapeOnly)
         }
         host.rebuild()
     }

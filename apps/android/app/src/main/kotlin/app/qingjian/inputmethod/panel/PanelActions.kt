@@ -108,5 +108,5 @@ interface PanelActions {
     val floatingKeyboard: Boolean?
 
     /** 功能面板的「悬浮键盘」：给当前应用开或关。 */
-    fun toggleFloatingKeyboard()
+    fun toggleFloatingKeyboard(landscapeOnly: Boolean = false)
 }
