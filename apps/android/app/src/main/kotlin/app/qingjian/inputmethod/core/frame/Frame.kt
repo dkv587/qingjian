@@ -19,7 +19,12 @@ data class Frame(
     val singleChars: Boolean = false,
     /** 拼音已经全部定音，退格会先撤销末音。 */
     val fullyPinned: Boolean = false,
+    /** 拼音前面选好、还可撤回的词占几个 Unicode 码点。定音只选了读音，不算选词。 */
+    val heldCodePoints: Int = 0,
 ) {
+    val heldText: String
+        get() = preedit.substring(0, preedit.offsetByCodePoints(0, heldCodePoints))
+
     companion object {
         val EMPTY = Frame("", 0, "", "", emptyList(), emptyList(), false)
 
@@ -52,6 +57,7 @@ data class Frame(
                 List(choices.length(), choices::getString), candidates, root.optBoolean("expression"),
                 root.optBoolean("single_chars"),
                 pinned != null && pinned.optInt(0) < end && pinned.optInt(1) == end && root.optInt("preedit_cursor") == end,
+                heldCodePoints = (pinned?.optInt(0) ?: 0).coerceIn(0, end),
             )
         }
 

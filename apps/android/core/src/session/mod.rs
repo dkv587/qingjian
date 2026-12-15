@@ -217,7 +217,10 @@ impl Session {
                 // 切不动也要把敲的字母留在 preedit 里，否则壳看到空帧会卡住
                 Err(error) => {
                     tracing::debug!(%error, "查询失败，退回原始输入");
-                    self.preedit = self.engine.held_text() + self.engine.composition().text();
+                    let held = self.engine.held_text();
+                    let start = held.chars().count();
+                    self.preedit_pinned = (start, start);
+                    self.preedit = held + self.engine.composition().text();
                     self.preedit_cursor = self.preedit.chars().count();
                     self.candidates.items.clear();
                 }

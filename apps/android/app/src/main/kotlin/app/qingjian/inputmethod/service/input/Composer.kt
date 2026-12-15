@@ -54,11 +54,10 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 上一帧的 preedit，非空即在组句。 */
     private var preedit = ""
 
-    /** 这段组句里最近交给输入框的几版 preedit（新的在后），重启输入后认输入框里停在哪一版，见 [resume]。 */
-    private val sentPreedits = ArrayDeque<String>()
+    private val editor = EditorComposition()
 
-    /** 重启输入后输入框里的组合文字标记没了，下次改输入框前要先删掉留在框里的拼音，见 [resume]。 */
-    private var composingLost = false
+    /** 中文拼音只在候选条显示，输入框里只放已经选好的词。 */
+    private val stripOnlyPinyin: Boolean get() = chinese && !directInput && !zhuyin && !wubi && !expression
 
     private var pinyinChoices: List<String> = emptyList()
 
@@ -502,42 +501,28 @@ class Composer(private val engine: Engine, private val host: Host) {
         if (removed.isNotEmpty()) apply(engine.cleared(removed))
     }
 
-    /** 组句中光标被点到别处：敲的字母原样落下，不留带 ' 的显示形式。 */
+    /** 点到别处时保留输入框中已经选好的词，丢弃候选条上还没选的拼音。 */
     fun onCursorMovedAway() {
-        if (composing) settle()
+        if (!composing) return
+        if (stripOnlyPinyin) {
+            if (editor.active) host.connection?.finishComposingText()
+            abandon()
+        } else {
+            settle()
+        }
     }
 
-    /**
-     * 同一个输入框重新开始输入（`restartInput`）时接着组句：有的应用每改一次内容就重启一次输入
-     * （支付宝里淘宝闪购的搜索框），重启后输入框里已经没有组合文字的标记，拼音还在但成了普通文字。
-     * 不接上的话每敲一个字母拼音就被丢掉；只留着状态不处理，下一键的组合文字又会接在旧拼音后面再插一份。
-     * 这里只记下「标记丢了」，下一次改输入框时由 [dropStalePreedit] 先删掉留在框里的那版拼音。返回是否留着当前状态。
-     * 不在组句、候选条上放着补全（上屏后的联想、电话邮箱、「撤销」）时也留着：上屏这一下同样会触发重启。
-     */
+    /** 同一个输入框 restartInput 时保留组句和补全。候选条里未选的拼音无需在输入框中恢复。 */
     fun resume(): Boolean {
         if (!composing) return completing
-        composingLost = true
+        editor.resume()
         return true
-    }
-
-    /**
-     * 重启输入后第一次改输入框：光标前停在这段组句交过的哪一版 preedit（打得快时可能是还没轮到的旧版），先删掉它。
-     * 重启那一刻新连接可能还没就绪、读不准，所以等到真正要写的时候再读；读不到或哪一版都对不上就不删。
-     */
-    private fun dropStalePreedit(connection: InputConnection) {
-        if (!composingLost) return
-        composingLost = false
-        val versions = sentPreedits + preedit
-        val before = connection.getTextBeforeCursor(versions.maxOf { it.length }, 0)?.toString() ?: return
-        val stale = versions.filter { before.endsWith(it) }.maxByOrNull { it.length } ?: return
-        connection.deleteSurroundingText(stale.length, 0)
     }
 
     /** 输入框换了或键盘收起：组句不带走。 */
     fun abandon() {
         preedit = ""
-        sentPreedits.clear()
-        composingLost = false
+        editor.reset()
         pinyinChoices = emptyList()
         gridPinyin = GridPinyin()
         expression = false
@@ -615,32 +600,13 @@ class Composer(private val engine: Engine, private val host: Host) {
         } else {
             null
         }
-        val hadComposing = composing
-        if (hadComposing || composingLost || frame.replace > 0 || frame.commit.isNotEmpty() || frame.preedit.isNotEmpty()) {
-            connection.beginBatchEdit()
-            dropStalePreedit(connection)
-            if (frame.replace > 0) connection.deleteSurroundingText(frame.replace, 0)
-            if (frame.commit.isNotEmpty()) connection.commitText(frame.commit, 1)
-            if (frame.preedit.isNotEmpty()) {
-                connection.setComposingText(frame.preedit, 1)
-            } else if (frame.commit.isEmpty() && hadComposing) {
-                connection.setComposingText("", 1)
-                connection.finishComposingText()
-            }
-            connection.endBatchEdit()
-        }
+        expression = frame.expression
+        editor.apply(connection, frame, stripOnlyPinyin)
         preedit = frame.preedit
-        if (preedit.isEmpty()) {
-            sentPreedits.clear()
-        } else {
-            sentPreedits.addLast(preedit)
-            if (sentPreedits.size > SENT_PREEDITS) sentPreedits.removeFirst()
-        }
         pinyinChoices = frame.pinyinChoices
         gridPinyin = if (frame.fullyPinned && pinyinChoices.isEmpty()) {
             GridPinyin(lastChoices, pinned = true)
         } else GridPinyin(pinyinChoices)
-        expression = frame.expression
         singleChars = frame.singleChars
         candidates = frame.candidates
         // 不在组句却带着候选：上屏通讯录名字后接着给的电话、邮箱，光标再动时要问 Core 还留不留
@@ -753,9 +719,6 @@ class Composer(private val engine: Engine, private val host: Host) {
 
         /** 组句中取云联想结果的间隔。 */
         const val PREDICTION_POLL_MS = 150L
-
-        /** 重启输入后认输入框停在哪一版 preedit 时往回看几版：快打时在路上的改动不会更多。 */
-        const val SENT_PREEDITS = 8
 
         /** 补全看光标前多少个字：用户名加域名前缀够了。 */
         const val COMPLETION_CONTEXT = 80

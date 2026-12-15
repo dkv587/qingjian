@@ -240,6 +240,7 @@ fn partial_selection_stays_in_the_composition() {
     let frame = select_text(&mut session, &frame, "你好");
     assert_eq!(frame.commit, "");
     assert!(frame.preedit.starts_with("你好"));
+    assert_eq!(frame.preedit_pinned, (2, 2));
     // 空格接着选剩下的，整段选完一起上屏
     let frame = session.space();
     assert_eq!(frame.commit, "你好开发");
@@ -258,6 +259,7 @@ fn backspace_undoes_the_selection_at_the_end_of_the_pinyin() {
     assert!(frame.preedit.starts_with("ni"), "{:?}", frame.preedit);
     assert!(!frame.preedit.contains("你好"), "{:?}", frame.preedit);
     assert_eq!(frame.commit, "", "撤回不上屏");
+    assert_eq!(frame.preedit_pinned, (0, 0));
 }
 
 #[test]

@@ -25,6 +25,7 @@ pub struct Frame {
     pub preedit_cursor: usize,
 
     /// `preedit` 里九宫格在拼音列选定的那几个字（字符下标，起止）：候选条画下划线；没有时起止相同。
+    /// 所有布局下，起点都是已经选好但还可撤回的前缀字数，供输入框单独显示。
     pub preedit_pinned: (usize, usize),
 
     /// 一句话提示（删候选的结果），画在拼音行右侧，下一帧就没了。
