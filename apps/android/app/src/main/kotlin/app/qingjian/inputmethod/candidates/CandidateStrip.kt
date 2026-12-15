@@ -6,19 +6,17 @@ import android.graphics.Rect
 import android.text.TextPaint
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.strip.StripImage
+import app.qingjian.inputmethod.core.strip.StripWord
 import app.qingjian.inputmethod.panel.base.PanelIcons
 
 /**
- * 候选条的内容：Rust 渲染器按主题画好的位图（拼音行 + 横排候选 + 译文），这里只贴图。
- * 拼音行那一截钉在视口上，候选那一截随横向滚动；emoji 候选渲染器画不出，在词的位置上用 Canvas 补；
+ * Rust 负责候选条排版、底色、拼音、图标和译文，正文由 Android 用系统字体绘制。
+ * 拼音行那一截钉在视口上，候选那一截随横向滚动；
  * 通讯录里的名字在词的右上角补一个人头（各主题都有，不用每个主题自己画）。
  */
-class CandidateStrip(private val density: Float, private val barHeight: Float, textScale: Float, markColor: Int) {
+class CandidateStrip(private val density: Float, private val barHeight: Float, markColor: Int) {
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.color = markColor }
-    private val emojiPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).also {
-        it.textSize = 18f * density * textScale
-        it.textAlign = Paint.Align.CENTER
-    }
+    private val wordPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
     private val fill = Paint()
     private val src = Rect()
     private val dst = Rect()
@@ -86,12 +84,10 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, t
             dst.set(scrollX, 0, scrollX + src.width(), top)
             canvas.drawBitmap(bitmap, src, dst, null)
         }
-        for (index in image.emoji) {
-            val word = image.wordRect(index) ?: continue
-            if (word.right < scrollX || word.left > scrollX + viewWidth) continue
-            val text = candidates.getOrNull(index)?.text ?: continue
-            val baseline = word.centerY() + shift - (emojiPaint.ascent() + emojiPaint.descent()) / 2
-            canvas.drawText(text, word.centerX(), baseline, emojiPaint)
+        for (word in image.words) {
+            if (word.x + word.width / 2 < scrollX || word.x - word.width / 2 > scrollX + viewWidth) continue
+            val text = candidates.getOrNull(word.index)?.text ?: continue
+            drawWord(canvas, word, text, shift)
         }
         val size = CONTACT_MARK_DP * density
         candidates.forEachIndexed { index, candidate ->
@@ -103,6 +99,39 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, t
             val cy = word.top + shift + size * 0.85f
             PanelIcons.draw(canvas, PanelIcons.Icon.USER, cx, cy, size, markPaint)
         }
+    }
+
+    /** 与展开选字面板一样走系统默认字族。只在系统字体明显超宽时收窄，避免侵入相邻候选。 */
+    private fun drawWord(canvas: Canvas, word: StripWord, text: String, shift: Int) {
+        val paint = wordPaint
+        paint.textSize = word.size
+        paint.textScaleX = 1f
+        val width = paint.measureText(text)
+        if (width <= 0f) return
+        val limit = word.width + 4f * density
+        if (width > limit) paint.textScaleX = limit / width
+        val x = word.x - minOf(width, limit) / 2
+        val baseline = word.y + shift - (paint.ascent() + paint.descent()) / 2
+        paint.color = word.color
+        if (word.diff.isEmpty()) {
+            canvas.drawText(text, x, baseline, paint)
+            return
+        }
+        // 只给不同的字换色。按整词的字形位置划分，避免同一笔画重复绘制。
+        fun run(start: Int, end: Int, color: Int) {
+            if (end <= start) return
+            paint.color = color
+            val dx = paint.getRunAdvance(text, 0, text.length, 0, text.length, false, start)
+            canvas.drawTextRun(text, start, end, 0, text.length, x + dx, baseline, false, paint)
+        }
+        var start = 0
+        for (range in word.diff) {
+            if (range.first < start || range.last >= text.length) continue
+            run(start, range.first, word.color)
+            start = range.last + 1
+            run(range.first, start, word.diffColor)
+        }
+        run(start, text.length, word.color)
     }
 
     private companion object {

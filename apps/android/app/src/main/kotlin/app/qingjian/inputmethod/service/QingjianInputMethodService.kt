@@ -87,9 +87,6 @@ class QingjianInputMethodService :
     /** 拖动调高度开始时的百分比；拖动中不为 null。 */
     private var resizeFrom: Int? = null
 
-    /** 就地改设置会重建键盘，重建完重新打开这个面板。 */
-    private var reopenPanel: PanelKind? = null
-
     private val clipboardWatcher by lazy { ClipboardWatcher(this) }
 
     private var neon: NeonEdgeView? = null
@@ -235,14 +232,11 @@ class QingjianInputMethodService :
             onBottomAction = ::onBottomAction,
             floating = target != null,
         )
-        val toolboxPage = this.panel?.toolboxPage ?: 0
         this.panel = panel
         window.window?.let(panel::styleNavigationBar)
         panel.view.post { if (this.panel === panel) verification.refresh() }
         showKeyboard()
         showSideItems(emptyList())
-        reopenPanel?.let { panel.open(it, toolboxPage = toolboxPage) }
-        reopenPanel = null
         game.wrap(target, settings, gameSettings, panel.view)?.let { frame ->
             neon = null
             return frame
@@ -609,14 +603,21 @@ class QingjianInputMethodService :
 
     override val japanese: Boolean get() = composer.japanese
 
-    override fun setToggle(key: String, on: Boolean) {
-        reopenPanel = panel?.openPanel
-        Settings.preferences(this).edit().putBoolean(key, on).apply()
+    /** 保留工具箱和已经下发的导航栏边距，避免换掉整个输入视图时跳动一帧。 */
+    private fun applyToolbox(edit: SharedPreferences.Editor) {
+        writeSettings { edit.apply() }
+        val settings = Settings.load(this)
+        panel?.updateToolbox(settings)
+        composer.keepChinese = settings.keepChinese
+        composer.traditional = settings.traditional
     }
 
+    override fun setToggle(key: String, on: Boolean) =
+        applyToolbox(Settings.preferences(this).edit().putBoolean(key, on))
+
     override fun setChoice(key: String, value: String) {
-        reopenPanel = panel?.openPanel
-        Settings.preferences(this).edit().putString(key, value).apply()
+        val edit = Settings.preferences(this).edit().putString(key, value)
+        if (key == Settings.KEY_ARRANGEMENT) applyToolbox(edit) else edit.apply()
     }
 
     /** 面板开着时系统返回键先关面板。 */

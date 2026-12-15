@@ -73,7 +73,12 @@ class InputPanel(
         private set
 
     private var panelView: View? = null
-    val toolboxPage: Int get() = (panelView as? FunctionPanel)?.page ?: 0
+
+    fun updateToolbox(next: Settings) {
+        settings = if (floating) next.copy(heightPercent = settings.heightPercent, fullscreenAdapt = false) else next
+        keyboard.updateGestures(settings)
+        (panelView as? FunctionPanel)?.updateSettings(settings)
+    }
 
     private fun refreshSuggestions() {
         val shown = bar.acceptsSuggestions && inlineSuggestions.hasSuggestions
@@ -160,6 +165,13 @@ class InputPanel(
     /** 建视图时量到的导航栏高度；用户换导航方式（手势 ↔ 三键）后会过时，见 [stale]。 */
     private val bottomInset = navigationBarHeight(context)
 
+    // 底部操作条显隐会改变窗口高度，等工具箱关掉再同步，避免连点时目标移动。
+    private val bottomActions = if (floating || (settings.bottomLeft == BottomAction.NONE && settings.bottomRight == BottomAction.NONE)) {
+        null
+    } else {
+        BottomActionsView(context, palette, settings.bottomLeft, settings.bottomRight, onBottomAction)
+    }
+
     private val root = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(palette.board)
@@ -184,10 +196,9 @@ class InputPanel(
             // 重新挂载时主动要一次边距。根窗口的普通导航栏高度可能不含输入法的收起、切换键。
             post { if (isAttachedToWindow) requestApplyInsets() }
         }
-        // 两个角都不放键时不要那条操作条，只让出导航栏，不留一截空白（#889）
-        val corners = settings.bottomLeft != BottomAction.NONE || settings.bottomRight != BottomAction.NONE
-        if (settings.fullscreenAdapt && corners) {
-            addView(BottomActionsView(context, palette, settings.bottomLeft, settings.bottomRight, onBottomAction))
+        bottomActions?.let {
+            it.visibility = if (settings.fullscreenAdapt) View.VISIBLE else View.GONE
+            addView(it)
         }
     }
 
@@ -211,11 +222,11 @@ class InputPanel(
     }
 
     /** 打开 [kind]；拆词要带上那段文字 [text]。 */
-    fun open(kind: PanelKind, text: String = "", toolboxPage: Int = 0) {
+    fun open(kind: PanelKind, text: String = "") {
         close()
         val header = bar.barHeight
         val panel = when (kind) {
-            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, toolboxPage, ::toggleHand)
+            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, ::toggleHand)
             PanelKind.KEYBOARDS -> {
                 val current = Settings.readLayout(Settings.preferences(context))
                 KeyboardPickerPanel(context, palette, actions, header, current)
@@ -297,6 +308,7 @@ class InputPanel(
 
     /** 回到键盘；没开面板时什么都不做。 */
     fun close() {
+        bottomActions?.visibility = if (settings.fullscreenAdapt) View.VISIBLE else View.GONE
         panelView?.let(stack::removeView)
         panelView = null
         openPanel = null

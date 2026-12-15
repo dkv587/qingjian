@@ -77,3 +77,45 @@ fn without_pinyin_the_candidates_start_at_the_top() {
         .unwrap();
     assert_eq!(rendered.candidates_top(), 0);
 }
+
+#[test]
+fn system_words_leave_layout_intact_and_ink_to_the_host() {
+    let Some(mut renderer) = renderer() else {
+        return;
+    };
+    let mut frame = scenes::nihao();
+    frame.rows.truncate(2);
+    frame.rows[1].cloud = true;
+    let theme = Theme::light().with_animations(false);
+    let original = renderer.render(&frame, Layout::Strip, &theme, 4.0).unwrap();
+    let (image, words) = renderer.render_strip(&frame, &theme, 4.0).unwrap();
+    assert_eq!(words.len(), 2);
+    assert_eq!(image.pixmap.width(), original.pixmap.width());
+    assert_eq!(image.pixmap.height(), original.pixmap.height());
+    assert_eq!(image.candidates_top(), original.candidates_top());
+    for (index, word) in words.iter().enumerate() {
+        assert_eq!(word.index, index);
+        assert_eq!(word.size, 72.0);
+        let (x, y) = word.center;
+        assert_eq!(
+            image.hit_at(x / 4.0, y / 4.0),
+            Some(HitTarget::Candidate(index))
+        );
+        assert_eq!(
+            image.hit_at(x / 4.0, y / 4.0),
+            original.hit_at(x / 4.0, y / 4.0)
+        );
+        let rect = |map: &qingjian_render::Rendered| {
+            map.hits
+                .iter()
+                .find(|hit| hit.target == HitTarget::Candidate(index))
+                .map(|hit| (hit.x, hit.y, hit.width, hit.height))
+        };
+        assert_eq!(rect(&image), rect(&original));
+        let (left, _, width, _) = rect(&image).unwrap();
+        if index == 1 {
+            assert!(x > left + width / 2.0, "云图标应在正文左侧");
+        }
+    }
+    assert!(image.pixmap.data() != original.pixmap.data());
+}

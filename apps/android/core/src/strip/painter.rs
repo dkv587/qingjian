@@ -3,12 +3,12 @@
 use std::cell::OnceCell;
 
 use qingjian_render::{
-    Color, FontLibrary, Frame as RenderFrame, KeyboardColors, Layout, Mode, Rendered, Renderer,
-    Theme, ThemeError,
+    Color, FontLibrary, Frame as RenderFrame, KeyboardColors, Mode, Rendered, Renderer, Theme,
+    ThemeError,
 };
 use serde_json::json;
 
-use super::{StripHit, StripMeta, has_emoji, preedit, rows};
+use super::{StripHit, StripMeta, Word, preedit, rows};
 use crate::appearance;
 use crate::error::AndroidError;
 use crate::frame::Frame;
@@ -32,9 +32,6 @@ pub struct StripPainter {
     /// 最新一帧要画的内容。
     content: RenderFrame,
 
-    /// `content` 里有 emoji 的候选下标。
-    emoji: Vec<usize>,
-
     /// 上次画的位图，等壳来拷。
     last: Option<Rendered>,
 }
@@ -51,7 +48,6 @@ impl StripPainter {
             board_themes: Default::default(),
             text_scale: 1.0,
             content: RenderFrame::default(),
-            emoji: Vec::new(),
             last: None,
         })
     }
@@ -72,13 +68,6 @@ impl StripPainter {
 
     /// 记下一帧要显示的拼音、提示与候选。
     pub fn show(&mut self, frame: &Frame) {
-        self.emoji = frame
-            .candidates
-            .iter()
-            .enumerate()
-            .filter(|(_, candidate)| has_emoji(&candidate.text))
-            .map(|(i, _)| i)
-            .collect();
         self.content = RenderFrame {
             preedit: (!frame.preedit.is_empty()).then(|| preedit(frame)),
             rows: rows(&frame.candidates, self.text_scale, |text, size| {
@@ -132,9 +121,7 @@ impl StripPainter {
             None
         };
         let theme = board.unwrap_or(theme);
-        let rendered = self
-            .renderer
-            .render(&self.content, Layout::Strip, theme, scale)?;
+        let (rendered, words) = self.renderer.render_strip(&self.content, theme, scale)?;
         let offset = (rendered.content_x, rendered.content_y);
         let background = theme.variable("surface").map_or(0, appearance::argb);
         let meta = StripMeta {
@@ -159,7 +146,13 @@ impl StripPainter {
                 .preedit
                 .as_ref()
                 .map_or(0.0, |hit| hit.y + hit.height + offset.1 as f32),
-            emoji: self.emoji.clone(),
+            words: words
+                .into_iter()
+                .map(|word| {
+                    let row = &self.content.rows[word.index];
+                    Word::new(word, row, offset)
+                })
+                .collect(),
         };
         self.last = Some(rendered);
         Ok(meta)

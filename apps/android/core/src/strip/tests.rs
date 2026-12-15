@@ -225,6 +225,10 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
                 assert!(meta.on_board, "{}", theme.id());
                 assert_eq!(meta.background, appearance::argb(colors.board));
                 let first = &meta.hits[0];
+                let word = &meta.words[0];
+                assert_eq!(word.index, 0);
+                assert!((word.size - 72.0 * size).abs() < 0.01);
+                assert!(word.y > first.y && word.y < first.y + first.height);
                 assert!(first.y - meta.preedit_bottom >= 16.0, "{meta:?}");
                 assert!(
                     first.y + first.height <= 62.0 * size.max(1.0) * 4.0,
@@ -242,6 +246,8 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
                 assert_eq!(next.candidates_top, meta.candidates_top, "{}", theme.id());
                 assert_eq!(next.hits[0].y, first.y);
                 assert_eq!(next.hits[0].height, first.height);
+                assert_eq!(next.words[0].y, word.y);
+                assert_eq!(next.words[0].size, word.size);
             }
         }
     }
@@ -272,4 +278,25 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
             .unwrap()
             .on_board
     );
+}
+
+#[test]
+fn system_word_uses_utf16_for_difference_highlights() {
+    let mut row = Row::plain(0, "𠀀名字");
+    row.diff.push(4..7);
+    let word = Word::new(
+        qingjian_render::StripWord {
+            index: 0,
+            center: (50.0, 28.0),
+            width: 54.0,
+            size: 18.0,
+            color: qingjian_render::Color::rgb(0, 0, 0),
+            diff: Some(qingjian_render::Color::rgb(255, 0, 0)),
+        },
+        &row,
+        (2, 1),
+    );
+    assert_eq!(word.diff, [[2, 3]]);
+    assert_eq!((word.x, word.y), (52.0, 29.0));
+    assert_eq!(word.diff_color, 0xffff0000);
 }

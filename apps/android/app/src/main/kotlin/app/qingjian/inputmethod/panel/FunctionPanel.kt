@@ -29,8 +29,7 @@ class FunctionPanel(
     actions: PanelActions,
     headerHeight: Float,
     settings: Settings,
-    initialPage: Int,
-    toggleHand: () -> Unit,
+    private val toggleHand: () -> Unit,
 ) : PanelView(context, palette, actions, headerHeight) {
     private inner class Tool(
         val icon: Icon,
@@ -43,8 +42,14 @@ class FunctionPanel(
 
     private fun toggle(icon: Icon, title: Int, key: String, on: Boolean) = Tool(icon, title, on) { setToggle(key, !on) }
 
-    private val leftRail = settings.arrangement == Settings.Arrangement.LEFT_THUMB
-    private val pages = listOf(
+    private var pages = tools(settings)
+
+    fun updateSettings(settings: Settings) {
+        pages = tools(settings)
+        invalidate()
+    }
+
+    private fun tools(settings: Settings) = listOf(
         listOf(
             Tool(Icon.KEYBOARD, R.string.toolbox_layout) { openPanel(PanelKind.KEYBOARDS) },
             Tool(Icon.EMOJI, R.string.toolbox_emoji) { openPanel(PanelKind.EMOJI) },
@@ -71,8 +76,10 @@ class FunctionPanel(
             toggle(Icon.POPUP, R.string.popup_title, Settings.KEY_POPUP, settings.keyPopup),
             toggle(Icon.UP, R.string.flick_symbols_title, Settings.KEY_FLICK_SYMBOLS, settings.flickSymbols),
             toggle(Icon.SWIPE, R.string.swipe_input_title, Settings.KEY_SWIPE_INPUT, settings.swipeInput),
-            Tool(Icon.LEFT, R.string.hand_symbol_side, leftRail) {
-                val side = if (leftRail) Settings.Arrangement.RIGHT_THUMB else Settings.Arrangement.LEFT_THUMB
+            Tool(Icon.LEFT, R.string.hand_symbol_side, settings.arrangement == Settings.Arrangement.LEFT_THUMB) {
+                val side = if (settings.arrangement == Settings.Arrangement.LEFT_THUMB) {
+                    Settings.Arrangement.RIGHT_THUMB
+                } else Settings.Arrangement.LEFT_THUMB
                 setChoice(Settings.KEY_ARRANGEMENT, side.name)
             },
             toggle(Icon.FULL_SIZE, R.string.fullscreen_title, Settings.KEY_FULLSCREEN, settings.fullscreenAdapt),
@@ -94,8 +101,7 @@ class FunctionPanel(
     }
     private val tile = RectF()
     private lateinit var grid: ToolboxLayout
-    var page = initialPage.coerceIn(pages.indices)
-        private set
+    private var page = 0
     private var offset = 0f
     private var dragStart = 0f
     private var pressedTile: Int? = null

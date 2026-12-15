@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use super::StripHit;
+use super::{StripHit, Word};
 
 #[derive(Debug, Serialize)]
 pub struct StripMeta {
@@ -31,6 +31,6 @@ pub struct StripMeta {
 
     pub preedit_bottom: f32,
 
-    /// 候选词里有 emoji 的下标：渲染器画不出 COLRv1 的彩色 emoji，壳在词的位置上自己画。
-    pub emoji: Vec<usize>,
+    /// Android 用系统字体绘制的候选正文，含彩色 emoji。
+    pub words: Vec<Word>,
 }

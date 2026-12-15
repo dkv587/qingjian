@@ -43,6 +43,9 @@ pub(super) struct Builder<'a> {
     /// 候选窗口里各候选产出的节点（第几个候选，节点）：点击区域取它们的外接矩形。
     pub(super) candidate_nodes: Vec<(usize, NodeId)>,
 
+    /// 由宿主补画时，记录候选正文节点，排版后再取其真实位置。
+    pub(super) word_nodes: Option<Vec<(NodeId, super::StripWord)>>,
+
     /// 各候选译文里每条译词的片段节点（第几个候选，第几条，节点）。
     pub(super) sense_nodes: Vec<(usize, usize, NodeId)>,
 
@@ -77,6 +80,7 @@ impl<'a> Builder<'a> {
             text,
             cell_nodes: Vec::new(),
             candidate_nodes: Vec::new(),
+            word_nodes: None,
             sense_nodes: Vec::new(),
             action_nodes: Vec::new(),
             preedit_node: None,

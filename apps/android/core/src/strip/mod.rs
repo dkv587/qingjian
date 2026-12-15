@@ -3,6 +3,7 @@
 mod hit;
 mod meta;
 mod painter;
+mod word;
 
 use qingjian_core::candidate::furigana;
 use qingjian_render::{Preedit, PreeditSegment, PreeditStyle, Row, Tone};
@@ -12,6 +13,7 @@ use crate::frame::{Frame, FrameCandidate};
 pub use self::hit::StripHit;
 pub use self::meta::StripMeta;
 pub use self::painter::StripPainter;
+use self::word::Word;
 
 /// 译文一行最宽（点），超出的截断加省略号；与主题里候选条的译文字号一起定。
 const MAX_GLOSS_WIDTH: f32 = 120.0;
@@ -31,7 +33,7 @@ fn rows(
         .iter()
         .enumerate()
         .map(|(i, candidate)| {
-            // emoji 由壳在词的位置上画，这里只占位：系统字体画得出彩色 emoji 时两份会叠成重影（#902）
+            // 彩色 emoji 可能由多个码点组成，按可见图案个数预留全角宽度。
             let emoji = has_emoji(&candidate.text);
             let text = if emoji {
                 emoji_placeholder(&candidate.text)

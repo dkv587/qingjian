@@ -27,7 +27,7 @@ pub struct FrameCandidate {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub undo: bool,
 
-    /// 和首选不一样的字（`text` 的字节范围，Core 的 `differs_from_lead`）；只有 Rust 画候选条用，不过 JNI。
+    /// 和首选不一样的字（`text` 的字节范围，Core 的 `differs_from_lead`）；画候选条时再转为 UTF-16 范围。
     #[serde(skip)]
     pub diff: Vec<Range<usize>>,
 }

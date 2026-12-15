@@ -56,7 +56,23 @@ impl Builder<'_> {
                         style: text_style,
                     },
                 };
-                self.scene.node(style, visual, &[])?
+                let node = self.scene.node(style, visual, &[])?;
+                if let (Some(words), Some("text"), Some(row)) =
+                    (&mut self.word_nodes, bind.as_deref(), ctx.row)
+                {
+                    words.push((
+                        node,
+                        crate::StripWord {
+                            index: row.index,
+                            center: (0.0, 0.0),
+                            width: 0.0,
+                            size: text_style.size,
+                            color: text_style.color,
+                            diff: ranges.map(|(_, color)| color),
+                        },
+                    ));
+                }
+                node
             }
             NodeKind::Icon { icon, size, color } => {
                 let size = size * self.scale;

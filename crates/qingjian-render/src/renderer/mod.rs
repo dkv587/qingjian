@@ -11,6 +11,7 @@ mod menu;
 mod panel;
 mod rendered;
 mod status;
+mod strip_word;
 
 use std::path::PathBuf;
 use std::time::Instant;
@@ -32,6 +33,7 @@ pub use hit::{HitRegion, HitTarget, PanelHit, PreeditHit};
 pub use menu::MenuStyle;
 pub use rendered::Rendered;
 pub use status::{RenderedStatus, StatusCell};
+pub use strip_word::StripWord;
 
 /// 光学字号（点）：20 pt 以下 CoreText 给系统字体用的就是这一档。
 const OPTICAL_SIZE: f32 = 17.0;
@@ -138,6 +140,37 @@ impl Renderer {
         scale: f32,
         now: Instant,
     ) -> Result<Rendered, RenderError> {
+        self.render_frame(frame, layout, theme, scale, now, None)
+    }
+
+    /// 候选条只排版正文，宿主按返回的位置和颜色用系统字体补画。其余内容照常画到位图。
+    pub fn render_strip(
+        &mut self,
+        frame: &Frame,
+        theme: &Theme,
+        scale: f32,
+    ) -> Result<(Rendered, Vec<StripWord>), RenderError> {
+        let mut words = Vec::with_capacity(frame.rows.len());
+        let image = self.render_frame(
+            frame,
+            Layout::Strip,
+            theme,
+            scale,
+            Instant::now(),
+            Some(&mut words),
+        )?;
+        Ok((image, words))
+    }
+
+    fn render_frame(
+        &mut self,
+        frame: &Frame,
+        layout: Layout,
+        theme: &Theme,
+        scale: f32,
+        now: Instant,
+        words: Option<&mut Vec<StripWord>>,
+    ) -> Result<Rendered, RenderError> {
         self.follow_locale(&frame.mode.locale);
         self.text().use_families(theme.families());
         self.stage.set_animations(theme.animations());
@@ -154,6 +187,7 @@ impl Renderer {
             text: self.stage.text(),
             cell_nodes: Vec::new(),
             candidate_nodes: Vec::new(),
+            word_nodes: words.as_ref().map(|_| Vec::with_capacity(frame.rows.len())),
             sense_nodes: Vec::new(),
             action_nodes: Vec::new(),
             preedit_node: None,
@@ -177,7 +211,17 @@ impl Renderer {
             actions: builder.action_nodes,
         };
         let preedit_node = builder.preedit_node;
+        let word_nodes = builder.word_nodes;
         let content = scene.layout(root, self.stage.text())?;
+        if let (Some(nodes), Some(words)) = (word_nodes, words) {
+            for (node, mut word) in nodes {
+                let (x, y, width, height) = scene.rect_in(node, root)?;
+                word.center = (x + width / 2.0, y + height / 2.0);
+                word.width = width;
+                words.push(word);
+                scene.set_opacity(node, 0.0);
+            }
+        }
         self.hits = hit_regions(&scene, root, &nodes, scale)?;
         self.preedit = match preedit_node {
             Some((node, edges)) => {

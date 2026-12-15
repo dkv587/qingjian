@@ -28,9 +28,16 @@ import kotlin.math.hypot
 class KeyboardView(
     context: Context,
     palette: Palette,
-    private val settings: Settings,
+    settings: Settings,
     private val listener: Listener,
 ) : View(context) {
+    private var settings = settings
+
+    /** 工具箱中的按键气泡、上滑、滑行、空格移光标从下一次触摸生效。 */
+    fun updateGestures(next: Settings) {
+        settings = next
+    }
+
     interface Listener {
         /**
          * `repeat` 是这一记是不是长按之后由定时器重发的：退格靠它区分「手一直按着」
