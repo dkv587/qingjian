@@ -61,15 +61,15 @@ class FunctionPanel(
             Tool(Icon.CURSOR, R.string.toolbox_edit) { openPanel(PanelKind.EDIT) },
         ),
         listOfNotNull(
-            Tool(Icon.RESIZE, R.string.toolbox_height) { startResize() },
-            if (actions.gameKeyboard == true) null else
+            if (actions.floatingKeyboard == true) null else Tool(Icon.RESIZE, R.string.toolbox_height) { startResize() },
+            if (actions.floatingKeyboard == true) null else
                 Tool(Icon.ONE_HAND, R.string.hand_mode, settings.handMode != HandMode.STANDARD) { toggleHand() },
             Tool(Icon.PALETTE, R.string.toolbox_skin) { openSettings(AppearanceActivity::class.java) },
             Tool(Icon.TUNE, R.string.toolbox_keyboard) { openSettings(KeyboardSettingsActivity::class.java) },
             Tool(Icon.GLOBE, R.string.toolbox_switch) { switchInputMethod() },
             Tool(Icon.BOOK, R.string.toolbox_dict) { openSettings(DictionariesActivity::class.java) },
             toggle(Icon.TRADITIONAL, R.string.toolbox_traditional, Settings.KEY_TRADITIONAL, settings.traditional),
-            actions.gameKeyboard?.let { Tool(Icon.GAME, R.string.page_game_keyboard, it) { toggleGameKeyboard() } },
+            actions.floatingKeyboard?.let { Tool(Icon.FLOATING, R.string.page_floating_keyboard, it) { toggleFloatingKeyboard() } },
         ),
         listOf(
             toggle(Icon.VIBRATE, R.string.haptic_title, Settings.KEY_HAPTIC, settings.haptic),

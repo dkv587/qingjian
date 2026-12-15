@@ -39,7 +39,7 @@ import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.theme.Palette
 
 /**
- * 输入法的整块视图：候选条 + 键盘，全面屏适配开着且角上放了键时底下再接一条操作条，否则只让出导航栏的高度（游戏键盘里两样都不要）。
+ * 输入法的整块视图：候选条 + 键盘，全面屏适配开着且角上放了键时底下再接一条操作条，否则只让出导航栏的高度（悬浮键盘里两样都不要）。
  * 面板（[PanelKind]）盖在候选条与键盘那一整块上，高度跟键盘走；底下的键盘留着占位，关面板就露出来。
  */
 class InputPanel(
@@ -50,18 +50,17 @@ class InputPanel(
     keyboardListener: KeyboardView.Listener,
     private val actions: PanelActions,
     onBottomAction: (BottomAction) -> Unit,
-    /** 游戏键盘里浮着用（[GameFrame]）：不接底下的操作条，也不让导航栏。 */
+    /** 悬浮键盘里浮着用：不接底下的操作条，也不让导航栏。 */
     private val floating: Boolean = false,
 ) {
     var settings = settings
         private set
 
-    // 游戏键盘一律深色：浮在游戏画面上，浅色太扎眼
-    private val palette = Palette.of(settings.theme, floating || settings.appearance.dark(context))
+    private val palette = Palette.of(settings.theme, settings.appearance.dark(context))
 
     val bar = CandidateBarView(
         context, palette, settings.textSize.scale, stripSource,
-        if (floating) settings.toolbar - ToolbarTool.ONE_HAND else settings.toolbar, barListener,
+        if (floating) settings.toolbar - ToolbarTool.ONE_HAND - ToolbarTool.RESIZE else settings.toolbar, barListener,
     ).apply { setHandMode(if (floating) HandMode.STANDARD else settings.handMode) }
 
     /** Android 11 自动填充服务交给输入法的建议，内容由系统托管。 */
@@ -205,7 +204,7 @@ class InputPanel(
     /** 系统画的收起、切换键跟随键盘实际配色，主题可能锁定深浅色。 */
     @Suppress("DEPRECATION")
     fun styleNavigationBar(window: Window) {
-        val light = !floating && !palette.dark
+        val light = !palette.dark
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             window.insetsController?.setSystemBarsAppearance(if (light) mask else 0, mask)
@@ -217,7 +216,7 @@ class InputPanel(
         }
         // Android 15 起由底板铺到系统栏下方，旧版三键导航有独立底色。
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            window.navigationBarColor = if (floating) android.graphics.Color.TRANSPARENT else palette.board
+            window.navigationBarColor = palette.board
         }
     }
 

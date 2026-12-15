@@ -8,7 +8,7 @@ import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND, GEAR, ADD_TOOL, VIBRATE, POPUP, SWIPE, GAME, TRADITIONAL }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND, GEAR, ADD_TOOL, VIBRATE, POPUP, SWIPE, FLOATING, TRADITIONAL }
 
     private val path = Path()
     private val oval = RectF()
@@ -89,16 +89,12 @@ object PanelIcons {
                 polyline(14f, 6f, 21f, 6f, 17f, 2f)
                 polyline(21f, 6f, 17f, 10f)
             }
-            Icon.GAME -> {
-                path.moveTo(7f, 6f)
-                path.lineTo(17f, 6f)
-                path.cubicTo(21f, 6f, 24f, 21f, 19f, 19f)
-                polyline(19f, 19f, 16f, 16f, 8f, 16f, 5f, 19f)
-                path.cubicTo(0f, 21f, 3f, 6f, 7f, 6f)
-                polyline(6f, 11f, 10f, 11f)
-                polyline(8f, 9f, 8f, 13f)
-                circle(15f, 12f, 0.5f)
-                circle(18f, 10f, 0.5f)
+            Icon.FLOATING -> {
+                oval.set(3f, 4f, 21f, 18f)
+                path.addRoundRect(oval, 3f, 3f, Path.Direction.CW)
+                polyline(9f, 21f, 15f, 21f)
+                polyline(8f, 14f, 16f, 14f)
+                for (x in listOf(7f, 12f, 17f)) circle(x, 9f, 0.6f)
             }
             Icon.GLOBE -> globe()
             Icon.LOCK -> lock(open = false)

@@ -21,9 +21,12 @@ enum class ToolbarTool(private val title: String?, val icon: Icon) {
     SETTINGS("设置", Icon.SETTINGS),
     EDIT("编辑", Icon.CURSOR),
     ONE_HAND(null, Icon.ONE_HAND),
+    FLOATING(null, Icon.FLOATING),
     ;
 
-    fun label(context: Context) = title ?: context.getString(R.string.hand_mode)
+    fun label(context: Context) = title ?: context.getString(
+        if (this == FLOATING) R.string.page_floating_keyboard else R.string.hand_mode,
+    )
 
     companion object {
         /** 没定制过的工具栏，也是「恢复默认」回到的样子。 */

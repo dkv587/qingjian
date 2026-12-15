@@ -52,8 +52,9 @@ import app.qingjian.inputmethod.service.input.wantsDirectInput
 import app.qingjian.inputmethod.service.input.wantsPlainPunctuation
 import app.qingjian.inputmethod.service.input.wantsNumbers
 import app.qingjian.inputmethod.service.input.wantsPrivacy
+import app.qingjian.inputmethod.service.floating.FloatingMode
 import app.qingjian.inputmethod.settings.BottomAction
-import app.qingjian.inputmethod.settings.GameKeyboard
+import app.qingjian.inputmethod.settings.FloatingKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.settings.home.MainActivity
@@ -67,13 +68,13 @@ import kotlin.concurrent.thread
 /** 输入法服务：管生命周期、设置与视图，输入逻辑在 [Composer]。 */
 class QingjianInputMethodService :
     InputMethodService(), Composer.Host, CandidateBarView.Listener, KeyboardView.Listener, PanelActions, VoiceInput.Host,
-    GameMode.Host, FloatingEditors.Host {
+    FloatingMode.Host, FloatingEditors.Host {
     private lateinit var engine: Engine
     private lateinit var composer: Composer
     private var panel: InputPanel? = null
     private val paste = Presenter(this, { panel }, { editor != null }) { clipboardWatcher.textFor(it) }
 
-    private val game = GameMode(this, this)
+    private val floating = FloatingMode(this, this)
 
     private lateinit var cloud: CloudServices
 
@@ -126,7 +127,6 @@ class QingjianInputMethodService :
     /** 编辑板选字时不动的那一头；另一头跟着方向键走。 */
     private var selectionAnchor = 0
 
-    /** 自己写设置（拖完高度）时不重建键盘。 */
     private var writingSettings = false
 
     override fun writeSettings(block: () -> Unit) {
@@ -198,17 +198,17 @@ class QingjianInputMethodService :
         super.onDestroy()
     }
 
-    override fun onCreateInputView(): View {
-        // 键盘重建，开着的语音面板跟着没了
+    override fun onCreateInputView(): View = createPanel(switchingFloat = false)
+
+    private fun createPanel(switchingFloat: Boolean): View {
         voice.cancel()
         panel?.clearInlineSuggestions()
-        val target = game.target()
-        AppLog.info("create input view${if (target != null) " (game keyboard)" else ""}")
-        val gameSettings = target?.let { GameKeyboard.load(this) }
-        val settings = Settings.load(this).let { settings ->
-            gameSettings ?: return@let settings
-            settings.copy(heightPercent = gameSettings.size.heightPercent, fullscreenAdapt = false)
-        }
+        val target = floating.target()
+        AppLog.info("create input view${if (target != null) " (floating keyboard)" else ""}")
+        val floatingSettings = target?.let { FloatingKeyboard.load(this) }
+        val normal = Settings.load(this)
+        val settings = if (target == null) normal else
+            normal.copy(heightPercent = FloatingKeyboard.HEIGHT_PERCENT, fullscreenAdapt = false)
         composer.layout = settings.layout
         composer.traditional = settings.traditional
         composer.keepChinese = settings.keepChinese
@@ -217,13 +217,13 @@ class QingjianInputMethodService :
         composer.wubiMixed = settings.wubiMixed
         composer.wubiClearOnEmpty = settings.wubiClearOnEmpty
         composer.options = settings.inputOptions.let { options ->
-            if (gameSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
+            if (floatingSettings?.glosses == false) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
         }
         composer.englishCandidates = settings.englishCandidates
         engine.setAppearance(settings.theme, settings.textSize.scale)
         cloud.sync(settings)
-        // 布局没变时 layout 的 setter 不会重设方案，双拼方案、混输这些改了也得补上
-        composer.applyScheme()
+        // 悬浮与停靠沿用同一套方案，重设会把未选的拼音原样提交。
+        if (!switchingFloat) composer.applyScheme()
         val panel = InputPanel(
             this, settings, this,
             stripSource = { highlighted, dark, visibleWidth -> engine.renderStrip(highlighted, dark, visibleWidth) },
@@ -236,8 +236,8 @@ class QingjianInputMethodService :
         window.window?.let(panel::styleNavigationBar)
         panel.view.post { if (this.panel === panel) paste.refresh() }
         showKeyboard()
-        showSideItems(emptyList())
-        game.wrap(target, settings, gameSettings, panel.view)?.let { frame ->
+        if (switchingFloat) composer.redrawComposition()
+        floating.wrap(target, settings, floatingSettings, panel.view)?.let { frame ->
             neon = null
             return frame
         }
@@ -247,27 +247,25 @@ class QingjianInputMethodService :
         return panel.view
     }
 
-    /** 游戏键盘不进横屏的全屏编辑（那会盖住游戏），其余照系统的判断。 */
-    override fun onEvaluateFullscreenMode(): Boolean = game.target() == null && super.onEvaluateFullscreenMode()
+    /** 悬浮键盘不进横屏的全屏编辑，其余照系统的判断。 */
+    override fun onEvaluateFullscreenMode(): Boolean = floating.target() == null && super.onEvaluateFullscreenMode()
 
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
-        game.computeInsets(outInsets, window.window?.decorView?.height)
+        floating.computeInsets(outInsets, window.window?.decorView?.height)
     }
 
     override val editorPackage: String? get() = currentInputEditorInfo?.packageName
 
     override fun rebuild() {
         closePanel()
-        setInputView(onCreateInputView())
+        setInputView(createPanel(switchingFloat = true))
         updateFullscreenMode()
     }
 
-    override fun hide() = onHideKeyboard()
+    override val floatingKeyboard: Boolean? get() = floating.enabledHere
 
-    override val gameKeyboard: Boolean? get() = game.enabledHere
-
-    override fun toggleGameKeyboard() = game.toggle()
+    override fun toggleFloatingKeyboard() = floating.toggle()
 
     /** 深浅色跟着系统变。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -296,8 +294,8 @@ class QingjianInputMethodService :
             "start input view: ${info.packageName}, inputType 0x${Integer.toHexString(info.inputType)}, " +
                 "imeOptions 0x${Integer.toHexString(info.imeOptions)}, restarting $restarting",
         )
-        game.rememberLandscapeApp(info.packageName)
-        if (panel?.stale() == true || game.target() != game.packageName) {
+        floating.rememberLandscapeApp(info.packageName)
+        if (panel?.stale() == true || floating.target() != floating.packageName) {
             setInputView(onCreateInputView())
             updateFullscreenMode()
         }
@@ -503,6 +501,7 @@ class QingjianInputMethodService :
         ToolbarTool.SWITCH_INPUT_METHOD -> switchInputMethod()
         ToolbarTool.SETTINGS -> openSettings()
         ToolbarTool.EDIT -> openPanel(PanelKind.EDIT)
+        ToolbarTool.FLOATING -> toggleFloatingKeyboard()
         ToolbarTool.ONE_HAND -> panel?.toggleHand() ?: Unit
     }
 

@@ -519,6 +519,12 @@ class Composer(private val engine: Engine, private val host: Host) {
         return true
     }
 
+    /** 悬浮切换只换视图，重画原来的候选与九键同码拼音，不重复写入输入框。 */
+    fun redrawComposition() {
+        host.showSideItems(pinyinChoices)
+        host.showComposition(preedit, candidates)
+    }
+
     /** 输入框换了或键盘收起：组句不带走。 */
     fun abandon() {
         preedit = ""

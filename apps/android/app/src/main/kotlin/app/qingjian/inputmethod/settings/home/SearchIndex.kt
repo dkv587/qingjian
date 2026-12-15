@@ -12,7 +12,7 @@ import app.qingjian.inputmethod.settings.page.ClipboardSettingsActivity
 import app.qingjian.inputmethod.settings.page.ClipboardSyncActivity
 import app.qingjian.inputmethod.settings.page.CloudSettingsActivity
 import app.qingjian.inputmethod.settings.page.DictionariesActivity
-import app.qingjian.inputmethod.settings.page.GameKeyboardActivity
+import app.qingjian.inputmethod.settings.page.FloatingKeyboardActivity
 import app.qingjian.inputmethod.settings.page.InputSettingsActivity
 import app.qingjian.inputmethod.settings.page.KeyboardSettingsActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
@@ -76,12 +76,12 @@ object SearchIndex {
             R.string.space_cursor_title to R.string.space_cursor_note,
             R.string.voice_hold_space_title to R.string.voice_hold_space_note,
             R.string.keep_chinese_title to R.string.keep_chinese_note,
-            R.string.page_game_keyboard to R.string.game_link_note,
+            R.string.page_floating_keyboard to R.string.floating_link_note,
         ) + page(
-            GameKeyboardActivity::class.java, R.string.page_game_keyboard,
-            R.string.game_transparency_title to null,
-            R.string.game_size_title to null,
-            R.string.game_glosses_title to null,
+            FloatingKeyboardActivity::class.java, R.string.page_floating_keyboard,
+            R.string.floating_transparency_title to null,
+            R.string.floating_size_title to null,
+            R.string.floating_glosses_title to null,
         ) + page(
             AppearanceActivity::class.java, R.string.page_appearance,
             R.string.section_appearance to R.string.appearance_note,

@@ -1,0 +1,20 @@
+<resources>
+    <string name="page_floating_keyboard">悬浮键盘</string>
+    <string name="floating_keyboard_note">在应用里点「青」打开工具箱，滑到第二页点「悬浮键盘」。横竖屏都能用，点右上角的双箭头恢复普通键盘。</string>
+    <string name="section_floating_look">外观</string>
+    <string name="floating_transparency_title">透明度</string>
+    <string name="floating_size_title">默认大小</string>
+    <string name="floating_size_small">小</string>
+    <string name="floating_size_medium">中</string>
+    <string name="floating_size_large">大</string>
+    <string name="floating_glosses_title">显示译词</string>
+    <string name="floating_look_note">按住顶部横条移动，拖动底部任一角缩放，点左上角调透明度。位置和大小按应用、横竖屏分别记忆。切换默认大小会重置所有应用的缩放。</string>
+    <string name="section_floating_apps">使用悬浮键盘的应用</string>
+    <string name="floating_apps_note">列出开启过悬浮键盘或横屏打过字的应用。总开关关闭时，所有应用都使用普通键盘。</string>
+    <string name="floating_apps_empty">还没有使用过悬浮键盘的应用</string>
+    <string name="floating_legacy">仅横屏，关闭再开启即可用于横竖屏</string>
+    <string name="floating_link_note">横竖屏可用，拖动位置和大小</string>
+    <string name="floating_dock">恢复普通键盘</string>
+    <string name="floating_resize">拖动调整大小</string>
+    <string name="floating_move">拖动移动键盘</string>
+</resources>

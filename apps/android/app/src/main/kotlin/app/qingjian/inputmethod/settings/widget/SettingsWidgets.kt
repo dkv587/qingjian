@@ -81,7 +81,7 @@ class SettingsWidgets(private val context: Context, val colors: AppColors) {
     fun group(title: Int?, vararg rows: View, footer: Int? = null) =
         group(title?.let(context::getString), rows.toList(), footer?.let(context::getString))
 
-    /** 页面开头、大标题下面的一段说明（游戏键盘这类要先讲清是什么的页）。 */
+    /** 页面开头、大标题下面的一段说明（悬浮键盘这类要先讲清是什么的页）。 */
     fun intro(value: Int) = text(context.getString(value), 14f, colors.secondary).apply {
         setLineSpacing(0f, 1.35f)
         setPadding(dp(8), 0, dp(8), dp(20))

@@ -6,13 +6,13 @@ import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
 import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.settings.BottomAction
-import app.qingjian.inputmethod.settings.GameKeyboard
+import app.qingjian.inputmethod.settings.FloatingKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.theme.TextSize
 
 /**
  * 键盘二级页：管键盘本身——尺寸（高度、全面屏适配与两个角）、按键（震动、键面字号、气泡、符号面板布局）、
- * 手势（滑行、上滑、空格挪光标、长按空格说话、换语言保留中文），另有游戏键盘一页。改了马上写设置，开着的键盘跟着重建。
+ * 手势（滑行、上滑、空格挪光标、长按空格说话、换语言保留中文），另有悬浮键盘一页。改了马上写设置，开着的键盘跟着重建。
  */
 class KeyboardSettingsActivity : PageActivity() {
     override val title = R.string.page_keyboard
@@ -80,14 +80,14 @@ class KeyboardSettingsActivity : PageActivity() {
             ),
             ui.group(
                 null,
-                ui.link(R.string.page_game_keyboard, getString(if (GameKeyboard.load(this).enabled) R.string.value_on else R.string.value_off), R.string.game_link_note) {
-                    startActivity(Intent(this, GameKeyboardActivity::class.java))
+                ui.link(R.string.page_floating_keyboard, getString(if (FloatingKeyboard.load(this).enabled) R.string.value_on else R.string.value_off), R.string.floating_link_note) {
+                    startActivity(Intent(this, FloatingKeyboardActivity::class.java))
                 },
             ),
         )
     }
 
-    // 从游戏键盘页回来，右边的开关状态跟着变
+    // 从悬浮键盘页回来，右边的开关状态跟着变
     override fun onRestart() {
         super.onRestart()
         rebuild()

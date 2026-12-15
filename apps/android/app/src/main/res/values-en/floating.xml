@@ -1,0 +1,20 @@
+<resources>
+    <string name="page_floating_keyboard">Floating keyboard</string>
+    <string name="floating_keyboard_note">Tap the Qingjian logo and choose Floating keyboard on the second toolbox page. Works in portrait and landscape. Tap the top-right arrows to dock.</string>
+    <string name="section_floating_look">Appearance</string>
+    <string name="floating_transparency_title">Transparency</string>
+    <string name="floating_size_title">Default size</string>
+    <string name="floating_size_small">S</string>
+    <string name="floating_size_medium">M</string>
+    <string name="floating_size_large">L</string>
+    <string name="floating_glosses_title">Show glosses</string>
+    <string name="floating_look_note">Drag the top bar to move or either bottom corner to resize. Tap the top left to adjust transparency. Position and size are saved per app and orientation. Changing the default size resets all custom sizes.</string>
+    <string name="section_floating_apps">Apps using the floating keyboard</string>
+    <string name="floating_apps_note">Lists apps where you enabled floating or typed in landscape. Turn off the main switch to dock in all apps.</string>
+    <string name="floating_apps_empty">No apps yet</string>
+    <string name="floating_legacy">Landscape only. Turn off and on again to enable both orientations.</string>
+    <string name="floating_link_note">Move and resize in portrait or landscape</string>
+    <string name="floating_dock">Dock keyboard</string>
+    <string name="floating_resize">Drag to resize</string>
+    <string name="floating_move">Drag to move keyboard</string>
+</resources>
