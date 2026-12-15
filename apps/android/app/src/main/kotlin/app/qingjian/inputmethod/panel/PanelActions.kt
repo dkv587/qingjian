@@ -33,7 +33,10 @@ interface PanelActions {
     /** 候选展开里点了「全部 / 单字」。 */
     fun toggleSingleChars()
 
-    /** 清空组句（候选展开里的「重输」）。 */
+    /** 点展开面板的拼音列。 */
+    fun chooseGridPinyin(item: String)
+
+    /** 长按展开面板退格键清空组句。 */
     fun clearComposition()
 
     /** 回到键盘并进入拖动调高度。 */

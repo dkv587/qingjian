@@ -84,3 +84,34 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_recordPanelUse<
         tracing::error!("记面板使用时 panic");
     }
 }
+
+/// 只在展开面板按笔画筛选时批量查首字。查不到的保留空位，和候选下标一一对应。
+fn stroke_codes(initials: &str) -> String {
+    initials
+        .chars()
+        .map(|ch| qingjian_core::chaizi::strokes_of(ch).unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_candidateStrokes<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    initials: JString<'local>,
+) -> jstring {
+    let Ok(initials) = env.get_string(&initials).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(codes) = catch_unwind(|| stroke_codes(&initials)) else {
+        return std::ptr::null_mut();
+    };
+    env.new_string(codes)
+        .map(JString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+#[test]
+fn stroke_codes_keep_unknown_and_supplementary_slots() {
+    assert_eq!(stroke_codes("你🙂木A"), "pspzzpn,,hspn,");
+}

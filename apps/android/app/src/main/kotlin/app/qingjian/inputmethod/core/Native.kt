@@ -117,6 +117,9 @@ internal object Native {
     /** 符号 / 表情面板目录的 JSON（[{group, name, items}]），不要句柄；出错返回 null。 */
     external fun panelCatalog(): String?
 
+    /** 每个候选取首个码点，按原顺序返回逗号分隔的笔顺。 */
+    external fun candidateStrokes(initials: String): String?
+
     /** 剪贴板操作（[request] 是 `{"op":…}` 的 JSON），回操作之后的列表 JSON（[{text, image}]）；[limit] 是最大条数。 */
     external fun clipboard(userDir: String, request: String, limit: Int): String?
 

@@ -5,6 +5,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.InputConnection
+import app.qingjian.inputmethod.candidates.grid.GridPinyin
 import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.core.InputOptions
 import app.qingjian.inputmethod.core.frame.Candidate
@@ -60,6 +61,10 @@ class Composer(private val engine: Engine, private val host: Host) {
     private var composingLost = false
 
     private var pinyinChoices: List<String> = emptyList()
+
+    /** 最后一个音节定音后，展开面板仍能就地改选。普通键盘的标点列不受影响。 */
+    var gridPinyin = GridPinyin()
+        private set
 
     /** 候选条上是补全（邮箱后缀），见 [refreshCompletions]。 */
     private var completing = false
@@ -387,7 +392,17 @@ class Composer(private val engine: Engine, private val host: Host) {
     fun select(index: Int) = apply(engine.select(index))
 
     /** 展开面板里点了「全部 / 单字」。 */
-    fun toggleSingleChars() = apply(engine.toggleSingleChars())
+    fun toggleSingleChars() = apply(engine.toggleSingleChars(), gridPinyin.choices)
+
+    fun chooseGridPinyin(item: String) {
+        if (item !in gridPinyin.choices) return
+        if (gridPinyin.pinned) {
+            // 只在全部定音后才有这一条路径。先在引擎内撤回定音，不向输入框发退格。
+            val restored = engine.backspace(false)
+            if (item !in restored.pinyinChoices) return apply(restored)
+        }
+        apply(engine.pin(item), gridPinyin.choices)
+    }
 
     /** 点了拼音行第 [index] 个字之后：光标挪进拼音里，接着敲的字、退格都在那里。 */
     fun moveCaret(index: Int) {
@@ -398,7 +413,7 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 拼音列：组句中点的是拼音（定下这个音节），平时点的是标点。 */
     fun onSideItem(item: String) {
-        if (item in pinyinChoices) apply(engine.pin(item)) else onKey(KeyboardLayout.sideKey(item))
+        if (item in pinyinChoices) chooseGridPinyin(item) else onKey(KeyboardLayout.sideKey(item))
     }
 
     /** 长按候选选了「删除」：用户词整删、词库词清学习记录，结果用一句话提示。 */
@@ -524,6 +539,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         sentPreedits.clear()
         composingLost = false
         pinyinChoices = emptyList()
+        gridPinyin = GridPinyin()
         expression = false
         candidates = emptyList()
         completing = false
@@ -590,7 +606,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         apply(frame)
     }
 
-    private fun apply(frame: Frame) {
+    private fun apply(frame: Frame, lastChoices: List<String> = emptyList()) {
         val connection = host.connection ?: return
         // 一段组句开头：组合文字放进去之前读光标前后文，给云联想
         val surrounding = if (engine.predicting && preedit.isEmpty() && frame.preedit.isNotEmpty()) {
@@ -621,6 +637,9 @@ class Composer(private val engine: Engine, private val host: Host) {
             if (sentPreedits.size > SENT_PREEDITS) sentPreedits.removeFirst()
         }
         pinyinChoices = frame.pinyinChoices
+        gridPinyin = if (frame.fullyPinned && pinyinChoices.isEmpty()) {
+            GridPinyin(lastChoices, pinned = true)
+        } else GridPinyin(pinyinChoices)
         expression = frame.expression
         singleChars = frame.singleChars
         candidates = frame.candidates

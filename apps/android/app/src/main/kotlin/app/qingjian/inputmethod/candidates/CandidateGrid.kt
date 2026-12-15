@@ -1,227 +1,277 @@
+//! 展开选字：拼音和笔画侧栏、全部和单字切换、可滚动的候选网格。
+
 package app.qingjian.inputmethod.candidates
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import app.qingjian.inputmethod.R
+import app.qingjian.inputmethod.candidates.grid.CandidateCell
+import app.qingjian.inputmethod.candidates.grid.CandidateRows
+import app.qingjian.inputmethod.candidates.grid.GridPinyin
+import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.core.frame.Sense
 import app.qingjian.inputmethod.keyboard.layout.Key
+import app.qingjian.inputmethod.keyboard.layout.KeyboardMetrics
 import app.qingjian.inputmethod.keyboard.paint.KeyIcons
 import app.qingjian.inputmethod.panel.PanelActions
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 import app.qingjian.inputmethod.panel.base.PanelView
 import app.qingjian.inputmethod.theme.Palette
 
-/**
- * 候选展开：候选条右端点 ⌄ 打开，盖住键盘。顶上一条是拼音、「全部 / 单字」与收起 ⌃，下面候选按字宽往一行里排、
- * 排不下换行，每行左右撑满，上下滑；右列 返回 / 删除 / 重输。词下面照候选条带第一条译文。
- */
 @SuppressLint("ViewConstructor")
 class CandidateGrid(
     context: Context,
     palette: Palette,
     actions: PanelActions,
     headerHeight: Float,
-    /** 候选字号档的倍数（[app.qingjian.inputmethod.theme.TextSize]），词、译文、云朵与行高一起缩放。 */
     private val textScale: Float,
 ) : PanelView(context, palette, actions, headerHeight) {
     override val hasHeader = false
+    private val tabs = listOf(R.string.grid_all, R.string.grid_single).map(context::getString)
+    private val modes = listOf(R.string.grid_phonetic, R.string.grid_stroke).map(context::getString)
+    private val radius = palette.keyRadius ?: 8f
+    private fun tint(alpha: Int) = Color.argb(alpha, Color.red(palette.text), Color.green(palette.text), Color.blue(palette.text))
+    private val highlight = if (palette.dark) palette.cloud else palette.brand
+    private val separator = tint(if (palette.dark) 27 else 15)
+    private val shade = tint(if (palette.dark) 30 else 20)
+    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
+    private val wordSp = 18f * textScale
+    private val glossSp = 11f * textScale
+    private val cloudDp = 16f * textScale
+    private val cloudWidth = ink.dp(cloudDp + 4f)
 
     private var preedit = ""
     private var candidates: List<Candidate> = emptyList()
-
-    /** 单字模式（#848）：只列单字，顶上「单字」亮着；收起面板就回到全部。 */
     private var singleChars = false
+    private var pinyin = GridPinyin()
+    private var strokes = false
+    private var prefix = ""
+    private var codes: List<String> = emptyList()
+    private val items get() = if (strokes) STROKES else pinyin.choices
 
-    /** 排好的格子（内容坐标，未减滚动），下标同 [candidates]。 */
-    private val cells = mutableListOf<RectF>()
-    private var laidOutWidth = 0
-
+    private val switch = RectF()
+    private val thumb = RectF()
+    private val rail = RectF()
     private val body = RectF()
-    private val side = RectF()
+    private val delete = RectF()
+    private val railClip = Path()
+    private val gridClip = Path()
     private val scroll = scrollable(horizontal = false) { x, y -> body.contains(x, y) }
-    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val wordSp = WORD_SP * textScale
-    private val glossSp = GLOSS_SP * textScale
-    private val cloudDp = CLOUD_DP * textScale
+    private val sideScroll = scrollable(horizontal = false) { x, y -> rail.contains(x, y) && y >= rail.top + slot }
+    private val slot get() = rail.height() / 5
+    private var rowHeight = 0f
+    private var columnWidth = 0f
+    private var cells: List<CandidateCell> = emptyList()
 
-    fun show(preedit: String, candidates: List<Candidate>, singleChars: Boolean) {
+    fun show(preedit: String, candidates: List<Candidate>, singleChars: Boolean, pinyin: GridPinyin) {
+        val changed = this.preedit != preedit || this.pinyin != pinyin
+        if (changed) {
+            prefix = ""
+            strokes = false
+            sideScroll.reset()
+        }
+        if (changed || this.singleChars != singleChars) scroll.reset()
         this.preedit = preedit
         this.candidates = candidates
         this.singleChars = singleChars
-        laidOutWidth = 0
-        scroll.reset()
+        this.pinyin = pinyin
+        codes = emptyList()
+        arrange()
         invalidate()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        body.set(0f, headerHeight, w - ink.dp(SIDE_DP), h.toFloat())
-        side.set(body.right, headerHeight, w.toFloat(), h.toFloat())
-        laidOutWidth = 0
-    }
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = arrange()
 
-    /** 按字宽往一行里装，装不下换行；一行装完把剩下的宽度平分给这一行的格子。 */
-    private fun layout() {
-        if (laidOutWidth == width) return
-        laidOutWidth = width
-        cells.clear()
-        val rowWidth = body.width()
-        val minWidth = rowWidth / MAX_PER_ROW
-        val rowHeight = ink.dp(ROW_DP * textScale)
-        var rowStart = 0
-        var used = 0f
-        var top = 0f
-        fun finishRow() {
-            val row = cells.subList(rowStart, cells.size)
-            if (row.isEmpty()) return
-            val extra = (rowWidth - used) / row.size
-            var x = 0f
-            for (cell in row) {
-                val w = cell.width() + extra
-                cell.set(x, top, x + w, top + rowHeight)
-                x += w
+    private fun arrange() {
+        if (width == 0 || height <= headerHeight) return
+        val pad = ink.dp(7f)
+        val bottom = height - ink.dp(8f)
+        val half = minOf(ink.dp(64f), width / 2f - ink.dp(52f))
+        val cy = headerHeight * 0.62f
+        switch.set(width / 2f - half, cy - ink.dp(14f), width / 2f + half, cy + ink.dp(14f))
+        rail.setEmpty()
+        if (pinyin.choices.isNotEmpty()) {
+            rail.set(pad, headerHeight, pad + KeyboardMetrics.symbolRail(width, ink.density), bottom)
+            railClip.round(rail)
+        }
+        sideScroll.max = slot * (items.size - 4)
+        body.set(if (rail.isEmpty) pad else rail.right + ink.dp(5f), headerHeight, width - pad, bottom)
+        gridClip.round(body)
+        val glosses = candidates.any { it.senses.isNotEmpty() }
+        val minHeight = ink.dp((if (glosses) 47f else 34f) * textScale)
+        val rows = (body.height() / minHeight).toInt().coerceIn(2, 5)
+        val columns = (body.width() / ink.dp(40f * textScale)).toInt().coerceIn(2, 5)
+        rowHeight = body.height() / rows
+        columnWidth = body.width() / columns
+        delete.set(body.right - columnWidth, bottom - rowHeight, body.right, bottom)
+        val widths = candidates.map { candidate ->
+            val word = ink.measure(candidate.text, wordSp) + if (candidate.cloud) cloudWidth else 0f
+            val gloss = candidate.senses.firstOrNull()?.let { ink.measure(glossText(it), glossSp) } ?: 0f
+            maxOf(word, gloss) + ink.dp(10f)
+        }
+        if (prefix.isNotEmpty() && codes.isEmpty()) {
+            val initials = buildString {
+                for (candidate in candidates) appendCodePoint(if (candidate.text.isEmpty()) 0 else candidate.text.codePointAt(0))
             }
-            rowStart = cells.size
-            used = 0f
-            top += rowHeight
+            codes = Native.candidateStrokes(initials)?.split(',').orEmpty()
         }
-        for (candidate in candidates) {
-            val gloss = candidate.senses.firstOrNull()?.let(::glossText).orEmpty()
-            val word = ink.measure(candidate.text, wordSp) + if (candidate.cloud) ink.dp(cloudDp + CLOUD_GAP_DP) else 0f
-            val natural = maxOf(word, ink.measure(gloss, glossSp)) + ink.dp(PAD_DP * 2)
-            val w = natural.coerceIn(minWidth, rowWidth)
-            if (used + w > rowWidth) finishRow()
-            cells += RectF(0f, 0f, w, rowHeight)
-            used += w
-        }
-        finishRow()
-        scroll.max = top - body.height()
+        val layout = CandidateRows(widths, columns, rows, columnWidth, codes, prefix)
+        cells = layout.cells
+        scroll.max = layout.scrollRows * rowHeight
     }
 
-    private fun glossText(sense: Sense) =
-        listOfNotNull(sense.pos, sense.text).joinToString(" ")
+    private fun Path.round(rect: RectF) {
+        rewind()
+        addRoundRect(rect, ink.dp(radius), ink.dp(radius), Path.Direction.CW)
+    }
 
     override fun onDraw(canvas: Canvas) {
-        layout()
         drawHeader(canvas)
+        if (!rail.isEmpty) drawRail(canvas)
         drawCells(canvas)
-        drawSide(canvas)
     }
 
     private fun drawHeader(canvas: Canvas) {
-        ink.fill.color = palette.surface
-        canvas.drawRect(0f, 0f, width.toFloat(), headerHeight, ink.fill)
-        val collapse = ink.dp(COLLAPSE_DP)
-        val cy = headerHeight / 2
-        val tab = ink.dp(TAB_DP)
-        val tabsRight = width - collapse
-        ink.textStart(canvas, preedit, HEADER_SP, palette.text, ink.dp(PAD_DP + 2), cy, tabsRight - tab * 2 - ink.dp(PAD_DP))
-        for ((i, label) in TABS.withIndex()) {
-            val selected = (i == 1) == singleChars
-            val cx = tabsRight - tab * (TABS.size - i) + tab / 2
-            ink.text(canvas, label, HEADER_SP, if (selected) palette.brand else palette.gloss, cx, cy)
-            if (selected) {
-                val half = ink.dp(12f)
-                ink.line(canvas, cx - half, headerHeight - ink.dp(6f), cx + half, headerHeight - ink.dp(6f), palette.brand)
-            }
+        val cy = switch.centerY()
+        val pad = ink.dp(7f)
+        val marks = buildString { for (code in prefix) append(STROKES[KEYS.indexOf(code)]) }
+        val markWidth = ink.measure(marks, 13f).coerceAtMost(width / 2f)
+        val end = width - pad - markWidth
+        val color = if (pinyin.pinned) highlight else palette.text
+        ink.textStart(canvas, preedit, 12f * textScale, color, pad, headerHeight * 0.16f, end - pad)
+        ink.textStart(canvas, marks, 13f, highlight, minOf(pad * 2 + ink.measure(preedit, 12f * textScale), end),
+            headerHeight * 0.16f, width - pad)
+        ink.round(canvas, switch, 14f, shade)
+        thumb.set(switch)
+        if (singleChars) thumb.left = switch.centerX() else thumb.right = switch.centerX()
+        thumb.inset(ink.dp(2f), ink.dp(2f))
+        ink.round(canvas, thumb, 12f, if (palette.dark) tint(65) else palette.surface)
+        for ((i, label) in tabs.withIndex()) {
+            val cx = switch.left + switch.width() * (i + 0.5f) / 2
+            ink.text(canvas, label, 12f, palette.text, cx, cy, bold = (i == 1) == singleChars)
         }
-        ink.icon(canvas, Icon.COLLAPSE, width - collapse / 2, cy, 26f, palette.text)
-        ink.line(canvas, 0f, headerHeight, width.toFloat(), headerHeight, palette.faint)
+        ink.icon(canvas, Icon.COLLAPSE, width - ink.dp(31f), cy, 22f, palette.text)
     }
 
-    private fun drawCells(canvas: Canvas) {
+    private fun drawRail(canvas: Canvas) {
         canvas.save()
-        canvas.clipRect(body)
-        canvas.translate(body.left, body.top - scroll.offset)
-        val visibleTop = scroll.offset
-        val visibleBottom = scroll.offset + body.height()
-        for ((index, cell) in cells.withIndex()) {
-            if (cell.bottom < visibleTop || cell.top > visibleBottom) continue
-            val candidate = candidates[index]
-            val gloss = candidate.senses.firstOrNull()
-            val maxWidth = cell.width() - ink.dp(PAD_DP)
-            val wordColor = when {
-                index == 0 -> palette.brand
-                candidate.cloud -> palette.cloud
-                else -> palette.text
-            }
-            val wordY = if (gloss == null) cell.centerY() else cell.centerY() - ink.dp(8f * textScale)
-            // 云端候选：词前带小云朵，词与云朵一起居中
-            val cloudWidth = if (candidate.cloud) ink.dp(cloudDp + CLOUD_GAP_DP) else 0f
-            val wordX = cell.centerX() + cloudWidth / 2
-            ink.text(canvas, candidate.text, wordSp, wordColor, wordX, wordY, maxWidth = maxWidth - cloudWidth)
-            if (candidate.cloud) {
-                val shown = minOf(ink.measure(candidate.text, wordSp), maxWidth - cloudWidth)
-                ink.icon(canvas, Icon.CLOUD, wordX - shown / 2 - cloudWidth + ink.dp(cloudDp) / 2, wordY, cloudDp, palette.cloud)
-            }
-            if (gloss != null) {
-                ink.text(
-                    canvas, glossText(gloss), glossSp, if (gloss.fresh) palette.fresh else palette.gloss,
-                    cell.centerX(), cell.centerY() + ink.dp(13f * textScale), maxWidth = maxWidth,
-                )
-            }
-            if (cell.right < body.width() - 1) {
-                ink.line(canvas, cell.right, cell.top + ink.dp(14f), cell.right, cell.bottom - ink.dp(14f), palette.faint)
-            }
-            if (cell.left == 0f) ink.line(canvas, 0f, cell.bottom, body.width(), cell.bottom, palette.faint)
+        canvas.clipPath(railClip)
+        canvas.drawColor(palette.functionalKey)
+        val top = rail.top + slot
+        ink.fill.color = shade
+        canvas.drawRect(rail.left, rail.top, rail.right, top, ink.fill)
+        val cx = rail.centerX()
+        val cy = rail.top + slot / 2
+        ink.line(canvas, cx, cy - ink.dp(6f), cx, cy + ink.dp(6f), tint(58))
+        for ((i, label) in modes.withIndex()) {
+            val active = (i == 1) == strokes
+            ink.text(canvas, label, if (active) 14f else 11f, if (active) palette.text else palette.gloss,
+                cx + (i - 0.5f) * rail.width() * 0.42f, cy, bold = active)
+        }
+        canvas.clipRect(rail.left, top, rail.right, rail.bottom)
+        for ((i, item) in items.withIndex()) {
+            val y = top + i * slot - sideScroll.offset
+            if (y + slot < top || y >= rail.bottom) continue
+            if (i > 0) ink.line(canvas, rail.left, y, rail.right, y, separator)
+            val sp = if (strokes) 17f else 14f
+            val fit = ((rail.width() - ink.dp(5f)) / ink.measure(item, sp)).coerceAtMost(1f)
+            ink.text(canvas, item, sp * fit, palette.text, cx, y + slot / 2)
         }
         canvas.restore()
     }
 
-    private fun drawSide(canvas: Canvas) {
-        ink.fill.color = palette.functionalKey
-        canvas.drawRect(side, ink.fill)
-        val cx = side.centerX()
-        val slot = side.height() / 3
-        ink.text(canvas, "返回", 16f, palette.text, cx, side.top + slot * 0.5f)
-        keyPaint.color = palette.text
-        KeyIcons.draw(canvas, Key.Backspace, cx, side.top + slot * 1.5f, ink.dp(24f), keyPaint)
-        ink.text(canvas, "重输", 16f, palette.text, cx, side.top + slot * 2.5f)
-        for (i in 1..2) ink.line(canvas, side.left, side.top + slot * i, side.right, side.top + slot * i, palette.faint)
+    private fun drawCells(canvas: Canvas) {
+        canvas.save()
+        canvas.clipPath(gridClip)
+        canvas.drawColor(palette.surface)
+        ink.fill.color = shade
+        canvas.drawRect(delete, ink.fill)
+        KeyIcons.draw(canvas, Key.Backspace, delete.centerX(), delete.centerY(), ink.dp(23f), keyPaint)
+        canvas.clipOutRect(delete)
+        if (cells.isEmpty()) {
+            ink.text(canvas, context.getString(R.string.grid_empty), 14f, palette.gloss, body.centerX(), body.centerY())
+        }
+        for (cell in cells) {
+            val y = body.top + cell.row * rowHeight - scroll.offset
+            if (y + rowHeight < body.top || y >= body.bottom) continue
+            if (cell.column == 0 && cell.row > 0) ink.line(canvas, body.left, y, body.right, y, separator)
+            val cx = body.left + (cell.column + cell.span / 2f) * columnWidth
+            drawWord(canvas, candidates[cell.index], cx, y + rowHeight / 2, cell.span * columnWidth - ink.dp(8f))
+        }
+        canvas.restore()
+    }
+
+    private fun glossText(sense: Sense) = listOfNotNull(sense.pos, sense.text).joinToString(" ")
+
+    private fun drawWord(canvas: Canvas, candidate: Candidate, cx: Float, cy: Float, maxWidth: Float) {
+        val gloss = candidate.senses.firstOrNull()
+        val y = if (gloss == null) cy else cy - ink.dp(8f * textScale)
+        val color = if (candidate.cloud) palette.cloud else palette.text
+        val icon = if (candidate.cloud) cloudWidth else 0f
+        val room = (maxWidth - icon).coerceAtLeast(1f)
+        ink.text(canvas, candidate.text, wordSp, color, cx + icon / 2, y, maxWidth = room)
+        if (candidate.cloud) {
+            val shown = minOf(ink.measure(candidate.text, wordSp), room)
+            ink.icon(canvas, Icon.CLOUD, cx - shown / 2 - ink.dp(2f), y, cloudDp, palette.cloud)
+        }
+        if (gloss != null) {
+            ink.text(canvas, glossText(gloss), glossSp, if (gloss.fresh) palette.fresh else palette.gloss,
+                cx, cy + ink.dp(12f * textScale), maxWidth = maxWidth)
+        }
+    }
+
+    private fun filter(value: String) {
+        prefix = value
+        scroll.reset()
+        arrange()
     }
 
     override fun onTap(x: Float, y: Float) {
         when {
-            y < headerHeight -> {
-                val tabsRight = width - ink.dp(COLLAPSE_DP)
-                val tab = ink.dp(TAB_DP)
-                when {
-                    x > tabsRight -> actions.closePanel()
-                    // 点的是没亮着的那个标签才切
-                    x > tabsRight - tab -> if (!singleChars) actions.toggleSingleChars()
-                    x > tabsRight - tab * 2 -> if (singleChars) actions.toggleSingleChars()
+            y < headerHeight -> when {
+                x >= width - ink.dp(52f) -> actions.closePanel()
+                x in switch.left..switch.right && y >= switch.top - ink.dp(6f) ->
+                    if ((x >= switch.centerX()) != singleChars) actions.toggleSingleChars()
+            }
+            rail.contains(x, y) -> {
+                val offset = y - rail.top - slot
+                if (offset < 0) {
+                    val next = x >= rail.centerX()
+                    if (strokes != next) {
+                        strokes = next
+                        sideScroll.reset()
+                        filter("")
+                    }
+                } else {
+                    val i = ((offset + sideScroll.offset) / slot).toInt()
+                    if (i !in items.indices) return
+                    if (strokes) {
+                        if (cells.isNotEmpty()) filter(prefix + KEYS[i])
+                    } else actions.chooseGridPinyin(items[i])
                 }
             }
-            side.contains(x, y) -> when (((y - side.top) / (side.height() / 3)).toInt()) {
-                0 -> actions.closePanel()
-                1 -> actions.deleteBackward()
-                else -> actions.clearComposition()
-            }
+            delete.contains(x, y) -> if (prefix.isEmpty()) actions.deleteBackward() else filter(prefix.dropLast(1))
             body.contains(x, y) -> {
-                val cx = x - body.left
-                val cy = y - body.top + scroll.offset
-                val index = cells.indexOfFirst { it.contains(cx, cy) }
-                if (index >= 0) actions.selectCandidate(index)
+                val row = ((y - body.top + scroll.offset) / rowHeight).toInt()
+                val column = ((x - body.left) / columnWidth).toInt()
+                val cell = cells.firstOrNull { it.row == row && column in it.column until it.column + it.span }
+                if (cell != null) actions.selectCandidate(cell.index)
             }
         }
     }
 
-    private companion object {
-        const val SIDE_DP = 64f
-        const val COLLAPSE_DP = 56f
-        const val TAB_DP = 56f
-        val TABS = listOf("全部", "单字")
-        const val ROW_DP = 58f
-        const val PAD_DP = 14f
-        const val WORD_SP = 19f
-        const val CLOUD_DP = 16f
-        const val CLOUD_GAP_DP = 4f
-        const val GLOSS_SP = 11f
-        const val HEADER_SP = 16f
+    override fun onHold(x: Float, y: Float, rawX: Float) {
+        if (preedit.isNotEmpty() && delete.contains(x, y)) actions.clearComposition()
+    }
 
-        /** 一行最多几个：最窄的格子是一行的这么几分之一，单字候选也不会挤成一长排。 */
-        const val MAX_PER_ROW = 5
+    private companion object {
+        const val KEYS = "hspnz"
+        val STROKES = listOf("一", "丨", "丿", "丶", "乛")
     }
 }

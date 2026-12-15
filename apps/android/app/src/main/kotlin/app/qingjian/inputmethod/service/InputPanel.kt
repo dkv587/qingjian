@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import app.qingjian.inputmethod.candidates.CandidateBarView
 import app.qingjian.inputmethod.candidates.CandidateGrid
 import app.qingjian.inputmethod.candidates.StripSource
+import app.qingjian.inputmethod.candidates.grid.GridPinyin
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.keyboard.BottomActionsView
 import app.qingjian.inputmethod.keyboard.KeyboardView
@@ -289,8 +290,8 @@ class InputPanel(
     }
 
     /** 候选展开开着时换上这一帧的拼音与候选。 */
-    fun showCandidates(preedit: String, candidates: List<Candidate>, singleChars: Boolean) {
-        (panelView as? CandidateGrid)?.show(preedit, candidates, singleChars)
+    fun showCandidates(preedit: String, candidates: List<Candidate>, singleChars: Boolean, pinyin: GridPinyin) {
+        (panelView as? CandidateGrid)?.show(preedit, candidates, singleChars, pinyin)
     }
 
     /** 回到键盘；没开面板时什么都不做。 */

@@ -400,17 +400,19 @@ class QingjianInputMethodService :
             if (preedit.isEmpty() || candidates.isEmpty()) {
                 closePanel()
             } else {
-                panel?.showCandidates(preedit, candidates, composer.singleChars)
+                panel?.showCandidates(preedit, candidates, composer.singleChars, composer.gridPinyin)
             }
         }
     }
 
     override fun onExpand() {
         openPanel(PanelKind.CANDIDATES)
-        panel?.showCandidates(shownPreedit, shownCandidates, composer.singleChars)
+        panel?.showCandidates(shownPreedit, shownCandidates, composer.singleChars, composer.gridPinyin)
     }
 
     override fun selectCandidate(index: Int) = composer.select(index)
+
+    override fun chooseGridPinyin(item: String) = composer.chooseGridPinyin(item)
 
     override fun toggleSingleChars() = composer.toggleSingleChars()
 

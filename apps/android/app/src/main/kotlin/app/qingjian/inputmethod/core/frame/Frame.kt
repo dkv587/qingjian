@@ -17,6 +17,8 @@ data class Frame(
     val expression: Boolean,
     /** 这段组句在单字模式：候选只有单字，展开面板的「单字」标签亮着。 */
     val singleChars: Boolean = false,
+    /** 拼音已经全部定音，退格会先撤销末音。 */
+    val fullyPinned: Boolean = false,
 ) {
     companion object {
         val EMPTY = Frame("", 0, "", "", emptyList(), emptyList(), false)
@@ -42,10 +44,14 @@ data class Frame(
                 )
             }
             val choices = root.getJSONArray("pinyin_choices")
+            val pinned = root.optJSONArray("preedit_pinned")
+            val preedit = root.getString("preedit")
+            val end = preedit.codePointCount(0, preedit.length)
             return Frame(
-                root.getString("commit"), root.optInt("replace"), root.getString("preedit"), root.getString("notice"),
+                root.getString("commit"), root.optInt("replace"), preedit, root.getString("notice"),
                 List(choices.length(), choices::getString), candidates, root.optBoolean("expression"),
                 root.optBoolean("single_chars"),
+                pinned != null && pinned.optInt(0) < end && pinned.optInt(1) == end && root.optInt("preedit_cursor") == end,
             )
         }
 

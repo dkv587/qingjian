@@ -1,0 +1,7 @@
+<resources>
+    <string name="grid_all">全部</string>
+    <string name="grid_single">单字</string>
+    <string name="grid_phonetic">拼</string>
+    <string name="grid_stroke">笔</string>
+    <string name="grid_empty">没有匹配的候选</string>
+</resources>

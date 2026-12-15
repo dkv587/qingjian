@@ -1,0 +1,7 @@
+<resources>
+    <string name="grid_all">All</string>
+    <string name="grid_single">Single</string>
+    <string name="grid_phonetic">拼</string>
+    <string name="grid_stroke">笔</string>
+    <string name="grid_empty">No matches</string>
+</resources>
