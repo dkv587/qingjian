@@ -21,6 +21,7 @@ import android.widget.Toast
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.core.TranslationEngine
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.page.CloudSettingsActivity
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
 import app.qingjian.inputmethod.theme.AppColors
@@ -56,6 +57,10 @@ class ProcessTextActivity : Activity() {
         replaceable = !intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
         ui = SettingsWidgets(this, AppColors.of(this))
         setContentView(sheet())
+        if (PrivacyMode.active) {
+            showStatus(getString(R.string.privacy_blocked))
+            return
+        }
         if (!CloudConfig.load(this).ready) {
             showStatus(getString(R.string.process_text_no_cloud))
             showActions(Actions.SETTINGS)
@@ -67,6 +72,11 @@ class ProcessTextActivity : Activity() {
 
     /** 发出去并开始取译文；重试也走这里。 */
     private fun send() {
+        if (PrivacyMode.active) {
+            showStatus(getString(R.string.privacy_blocked))
+            actions.removeAllViews()
+            return
+        }
         showStatus(getString(R.string.process_text_translating))
         actions.removeAllViews()
         if (engine?.translate(CloudConfig.load(this), source) == true) {

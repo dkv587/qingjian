@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.util.Log
+import app.qingjian.inputmethod.settings.PrivacyMode
 import java.io.File
 
 /**
@@ -40,9 +41,10 @@ object AppLog {
         recordExitReasons(context)
     }
 
-    fun verbose(context: Context): Boolean = prefs(context).getBoolean(KEY_VERBOSE, false)
+    fun verbose(context: Context): Boolean = !PrivacyMode.active && prefs(context).getBoolean(KEY_VERBOSE, false)
 
     fun setVerbose(context: Context, on: Boolean) {
+        if (PrivacyMode.active) return
         prefs(context).edit().putBoolean(KEY_VERBOSE, on).apply()
         if (ready) Native.setVerboseLog(on)
         info("verbose log ${if (on) "on" else "off"}")
@@ -58,6 +60,7 @@ object AppLog {
 
     /** 没装上 so 时退回 logcat。 */
     private fun write(level: Int, priority: Int, message: String) {
+        if (PrivacyMode.active) return
         if (ready) Native.log(level, message) else Log.println(priority, TAG, message)
     }
 

@@ -13,6 +13,7 @@ import app.qingjian.inputmethod.panel.clipboard.ClipboardPanel
 import app.qingjian.inputmethod.panel.editor.FloatingEditor
 import app.qingjian.inputmethod.panel.editor.PhraseEditor
 import app.qingjian.inputmethod.service.input.Composer
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.page.CloudSettingsActivity
 import app.qingjian.inputmethod.theme.Palette
@@ -115,6 +116,10 @@ class FloatingEditors(
     fun toggleTranslate() {
         if (current is TranslateBar) {
             close()
+            return
+        }
+        if (PrivacyMode.active) {
+            host.needsSetup(context.getString(R.string.privacy_blocked), CloudSettingsActivity::class.java)
             return
         }
         if (!cloud.sync(translate = true)) {

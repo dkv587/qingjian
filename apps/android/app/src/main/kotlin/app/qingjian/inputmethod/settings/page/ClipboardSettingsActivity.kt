@@ -5,6 +5,7 @@ import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.store.SettingChoices
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.verification.Sources
 
@@ -25,7 +26,11 @@ class ClipboardSettingsActivity : PageActivity() {
                 prefs.edit().putBoolean(Settings.KEY_CODE_HIGHLIGHT, it).apply()
             },
         )
-        val sync = getString(if (ClipboardSync.enabled(this)) R.string.value_on else R.string.value_off)
+        val sync = getString(when {
+            PrivacyMode.active -> R.string.privacy_paused
+            ClipboardSync.enabled(this) -> R.string.value_on
+            else -> R.string.value_off
+        })
         return listOf(
             ui.group(
                 null,

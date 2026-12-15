@@ -12,6 +12,8 @@ internal object Native {
     /** 日志接到 logcat 并写进 [logDir]，见 [AppLog]。 */
     external fun initLogging(logDir: String)
 
+    external fun setPrivacyMode(on: Boolean)
+
     external fun setVerboseLog(on: Boolean)
 
     /** [level]：0 错误、1 警告、2 信息、其余调试。 */

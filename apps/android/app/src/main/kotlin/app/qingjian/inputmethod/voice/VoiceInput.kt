@@ -4,6 +4,7 @@ import android.content.Context
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.panel.VoicePanel
+import app.qingjian.inputmethod.settings.PrivacyMode
 
 /**
  * 语音输入的唯一入口：长按空格、工具栏话筒、全面屏底栏的语音键都走 [start]。
@@ -55,6 +56,10 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
 
     /** 开始说话；[holding] 是按着空格说。返回开没开起来：不能用、要先申请权限都是 false。 */
     fun start(holding: Boolean): Boolean {
+        if (PrivacyMode.active) {
+            host.toast(context.getString(R.string.privacy_blocked))
+            return false
+        }
         if (active) return true
         val picked = pick()
         if (!picked.available) {

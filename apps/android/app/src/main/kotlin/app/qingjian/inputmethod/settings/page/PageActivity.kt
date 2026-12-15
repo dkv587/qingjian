@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.widget.Screen
 import app.qingjian.inputmethod.settings.widget.SettingsWidgets
@@ -30,6 +31,10 @@ abstract class PageActivity : Activity() {
     protected abstract val title: Int
 
     protected abstract fun content(): List<View>
+
+    protected fun privacyNotice(): List<View> = listOf(
+        ui.group(null, ui.row(R.string.privacy_mode, R.string.privacy_paused_note)),
+    )
 
     protected fun rebuild() {
         val scrolled = screen?.scroll?.scrollY ?: 0

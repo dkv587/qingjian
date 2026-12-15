@@ -7,6 +7,7 @@ import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.AppLog
 import app.qingjian.inputmethod.core.Engine
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.settings.widget.Sheet
 import java.time.LocalDate
@@ -34,7 +35,11 @@ class AdvancedActivity : PageActivity() {
         ),
         ui.group(
             R.string.logs_section,
-            ui.toggle(R.string.logs_verbose_title, R.string.logs_verbose_note, AppLog.verbose(this)) {
+            ui.toggle(
+                R.string.logs_verbose_title,
+                if (PrivacyMode.active) R.string.privacy_blocked else R.string.logs_verbose_note,
+                AppLog.verbose(this), enabled = !PrivacyMode.active,
+            ) {
                 AppLog.setVerbose(this, it)
             },
             ui.button(R.string.logs_export_title, R.string.logs_export_short_note) { chooseLogTarget() },

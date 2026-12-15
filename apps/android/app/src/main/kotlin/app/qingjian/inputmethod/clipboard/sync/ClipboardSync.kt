@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.core.store.ClipboardStore
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import kotlin.concurrent.thread
 import org.json.JSONObject
@@ -41,7 +42,7 @@ object ClipboardSync {
 
     val isRunning get() = running
 
-    fun enabled(context: Context) = Settings.preferences(context).getBoolean(KEY_ENABLED, false)
+    fun enabled(context: Context) = !PrivacyMode.active && Settings.preferences(context).getBoolean(KEY_ENABLED, false)
 
     fun neonEnabled(context: Context) = Settings.preferences(context).getBoolean(KEY_NEON, true)
 
@@ -112,19 +113,20 @@ object ClipboardSync {
             val json = runCatching { Native.clipboardSyncPoll(POLL_MILLIS) }.getOrNull() ?: continue
             val event = runCatching { JSONObject(json) }.getOrNull() ?: continue
             val type = event.optString("type")
-            if (type == "finished" && !event.isNull("text")) putOnClipboard(context, event.getString("text"))
-            main.post { listeners.toList().forEach { it.onSyncEvent(type, event) } }
+            main.post {
+                if (PrivacyMode.active || poller !== self) return@post
+                if (type == "finished" && !event.isNull("text")) putOnClipboard(context, event.getString("text"))
+                listeners.toList().forEach { it.onSyncEvent(type, event) }
+            }
         }
     }
 
     /** 输入法在后台也可以写系统剪贴板；读才受限。 */
     private fun putOnClipboard(context: Context, text: String) {
         lastReceived = text
-        main.post {
-            runCatching {
-                context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Qingjian", text))
-            }
+        runCatching {
+            context.getSystemService(ClipboardManager::class.java)
+                ?.setPrimaryClip(ClipData.newPlainText("Qingjian", text))
         }
     }
 }

@@ -27,6 +27,7 @@ import app.qingjian.inputmethod.clipboard.ClipboardImageSaver
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.clipboard.ClipboardWatcher
 import app.qingjian.inputmethod.clipboard.sync.NeonEdgeView
+import app.qingjian.inputmethod.settings.PrivacyMode
 import org.json.JSONObject
 import app.qingjian.inputmethod.contacts.ContactsSync
 import app.qingjian.inputmethod.core.AppLog
@@ -140,6 +141,13 @@ class QingjianInputMethodService :
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         contacts.sync()
         if (writingSettings) return@OnSharedPreferenceChangeListener
+        if (key == PrivacyMode.KEY) {
+            voice.cancel()
+            if (quickTranslate.bar != null) closeEditor()
+            cloud.syncVoice()
+            cloud.sync()
+            return@OnSharedPreferenceChangeListener
+        }
         if (key == Settings.KEY_HAND_MODE || key == Settings.KEY_HAND_WIDTH) {
             // 仅移动和重新测量现有视图，保留组句、候选、键盘高度和系统导航栏边距。
             panel?.updateHand(Settings.handMode(prefs), Settings.handWidth(prefs))

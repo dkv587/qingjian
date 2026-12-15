@@ -80,6 +80,9 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_clipboardSyncSt
     model: JString<'local>,
     limit: jint,
 ) -> jboolean {
+    if crate::jni::privacy::active() {
+        return JNI_FALSE;
+    }
     let (Ok(user_dir), Ok(name), Ok(model)) = (
         env.get_string(&user_dir).map(String::from),
         env.get_string(&name).map(String::from),

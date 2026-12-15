@@ -185,6 +185,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 ## crates/qingjian-predict
 
+`set_cloud_blocked` 控制进程内的聊天请求。每个客户端保留创建时的 `watch` 订阅。切换后取消当前任务，排队及重试中的旧请求也不会随解除保护而恢复。Android 的设置与日志处理见[隐私保护模式](android.md#隐私保护模式)。
+
 - `CloudPredictor`：`Predictor` 的网络实现（async-openai，OpenAI 兼容接口），后台线程按种类各留最新一条待发请求，组句联想、整句翻译、候选译文重生成（`CandidateTranslation`）互不覆盖；`submit` / `poll` 非阻塞。`PredictConfig` 是 `[predict]` 分节。
   只在组句中联想：云端词补进第一页末尾 `[predict] slots` 格（缺省 2，排布在 Core `CandidateLayout`），整句补全在 preedit 右侧（Tab）；上屏后不联想，本地历史不进请求。
   云端词逐字对齐汉字拼音，连续 ASCII 字母数字须整段对齐（忽略大小写），不占拼音容错额度；混合词上屏记选择与转移，不把英文段带入拼音造词。

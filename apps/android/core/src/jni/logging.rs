@@ -1,5 +1,5 @@
 //! tracing 接到 logcat（标签 `qingjian`），并按天写进 `files/logs/`（留 [`KEEP_DAYS`] 天），设置里「打包日志」交的就是它；
-//! panic 也记一条（安卓上 stderr 看不到）。文件缺省只记 info 及以上，开了详细日志才记 debug（会带上打的字）。
+//! 隐私模式下两个出口都停用。平时 logcat 只记 info 及以上，文件打开详细日志后才记 debug。
 //! Kotlin 的日志与没接住的异常经 [`Java_app_qingjian_inputmethod_core_Native_log`] 写进同一份文件。
 //! 非 Android 目标（本机测试）什么都不做。
 
@@ -21,7 +21,6 @@ static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// 别的出口兜底调时不带目录，只接 logcat。
 #[cfg(target_os = "android")]
 pub fn init(log_dir: Option<&std::path::Path>) {
-    use tracing::level_filters::LevelFilter;
     use tracing::subscriber::Interest;
     use tracing_subscriber::Layer;
     use tracing_subscriber::filter::DynFilterFn;
@@ -30,10 +29,14 @@ pub fn init(log_dir: Option<&std::path::Path>) {
 
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        // jni crate 每次调用都打 trace，只留 debug 及以上
-        let logcat = tracing_android::layer("qingjian")
-            .ok()
-            .map(|layer| layer.with_filter(LevelFilter::DEBUG));
+        // 切换开关后，同一调用点也要重新检查；系统日志始终不输出含原文的 debug。
+        let logcat = tracing_android::layer("qingjian").ok().map(|layer| {
+            let filter = DynFilterFn::new(|metadata, _| {
+                !super::privacy::active() && *metadata.level() <= tracing::Level::INFO
+            })
+            .with_callsite_filter(|_| Interest::sometimes());
+            layer.with_filter(filter)
+        });
         let file = log_dir.and_then(|dir| {
             let appender = tracing_appender::rolling::RollingFileAppender::builder()
                 .rotation(tracing_appender::rolling::Rotation::DAILY)
@@ -42,11 +45,11 @@ pub fn init(log_dir: Option<&std::path::Path>) {
                 .max_log_files(KEEP_DAYS)
                 .build(dir)
                 .ok()?;
-            // 开关随时会变，每条都问，不按调用点缓存
             let filter = DynFilterFn::new(|metadata, _| {
-                *metadata.level() <= tracing::Level::INFO
-                    || (*metadata.level() <= tracing::Level::DEBUG
-                        && VERBOSE.load(std::sync::atomic::Ordering::Relaxed))
+                !super::privacy::active()
+                    && (*metadata.level() <= tracing::Level::INFO
+                        || (*metadata.level() <= tracing::Level::DEBUG
+                            && VERBOSE.load(std::sync::atomic::Ordering::Relaxed)))
             })
             .with_callsite_filter(|_| Interest::sometimes());
             // 不经后台线程：没接住的异常记完进程就没了，要当场落盘

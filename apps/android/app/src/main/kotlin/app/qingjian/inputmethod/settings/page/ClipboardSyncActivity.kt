@@ -11,6 +11,7 @@ import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.clipboard.sync.ClipboardSync
 import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.settings.widget.Sheet
 import org.json.JSONObject
@@ -62,6 +63,7 @@ class ClipboardSyncActivity : PageActivity(), ClipboardSync.Listener {
     }
 
     override fun content(): List<View> {
+        if (PrivacyMode.active) return privacyNotice()
         val on = ClipboardSync.enabled(this)
         val devices = runCatching { Native.clipboardSyncDevices() }.getOrNull()?.let(::JSONObject)
         val peers = devices?.optJSONArray("peers")

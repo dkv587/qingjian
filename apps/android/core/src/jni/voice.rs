@@ -46,6 +46,9 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_voiceStart<'loc
     handle: jlong,
     sample_rate: jint,
 ) {
+    if super::privacy::active() {
+        return;
+    }
     let Ok(sample_rate) = u32::try_from(sample_rate) else {
         return;
     };
@@ -60,6 +63,9 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_voiceFeed<'loca
     handle: jlong,
     samples: JShortArray<'local>,
 ) {
+    if super::privacy::active() {
+        return;
+    }
     let Ok(length) = env.get_array_length(&samples) else {
         return;
     };
@@ -110,7 +116,7 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_pollVoice<'loca
 }
 
 fn settings_of(env: &mut JNIEnv<'_>, settings: &JString<'_>) -> Option<VoiceSettings> {
-    if settings.is_null() {
+    if super::privacy::active() || settings.is_null() {
         return None;
     }
     let json = env.get_string(settings).map(String::from).ok()?;

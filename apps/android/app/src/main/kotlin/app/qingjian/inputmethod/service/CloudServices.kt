@@ -6,6 +6,7 @@ import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.cloud.Network
 import app.qingjian.inputmethod.cloud.SecretStore
 import app.qingjian.inputmethod.core.Engine
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.voice.VoiceConfig
 
@@ -32,7 +33,7 @@ class CloudServices(private val context: Context, private val engine: Engine) {
 
     /** 「语音识别」配好了就交给引擎；解密钥走 Keystore，配置没变 [Engine] 不重交。 */
     fun syncVoice() {
-        engine.setVoice(VoiceConfig.load(context))
+        engine.setVoice(if (PrivacyMode.active) null else VoiceConfig.load(context))
     }
 
     /**
@@ -41,6 +42,11 @@ class CloudServices(private val context: Context, private val engine: Engine) {
      * 配置没变 [Engine] 不重交。返回能不能翻译。
      */
     fun sync(settings: Settings = Settings.load(context), translate: Boolean = false): Boolean {
+        if (PrivacyMode.active) {
+            engine.setCloud(null, false)
+            engine.setGlossFill(null)
+            return false
+        }
         // 解密钥要走 Keystore，用到才读
         val cloud by lazy { CloudConfig.load(context) }
         engine.setGlossFill(if (settings.glossFill) cloud else null)

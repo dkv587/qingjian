@@ -680,6 +680,7 @@ bad_index = "Couldn't read the dictionary list: {error}"
 index_too_new = "The dictionary list uses a newer format; update Qingjian first"
 
 [cloud_test]
+blocked = "Cloud requests are paused in privacy mode."
 ok = "Connected: {model} replied within {ms} ms"
 failed = "Connection failed: {error}"
 no_key = "No API key entered yet"

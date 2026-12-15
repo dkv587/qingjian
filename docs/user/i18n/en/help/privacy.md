@@ -4,11 +4,19 @@ order: 1
 description: "When Qingjian goes online, what it records on your device, what the input log is for and how to turn it off, and how password fields and private input fields are handled."
 ---
 
-Qingjian doesn't upload what you type. Pinyin conversion, dictionaries, learning and glosses all happen on your device. No account, no usage reporting.
+Pinyin conversion, personalized ranking and local dictionary lookups run on your device. Online features may send content to the provider you choose or to paired devices.
+
+## Android privacy mode
+
+Turn on **Privacy mode** under **Online services** on the home screen. It is off by default and stays as you set it after a restart.
+
+- This pauses cloud suggestions, sentence completion, gloss requests, quick translation, selected text translation, microphone recording, speech recognition, clipboard sync and Qingjian diagnostic logs. It cannot recall data already sent.
+- Local learning, statistics and clipboard history keep their existing settings. Dictionary downloads and app updates can still use the network. Existing data and logs are preserved.
+- Turning the mode off restores your settings. If clipboard sync was on, Qingjian asks before resuming it. Clipboard history from this period may then sync to paired devices. Remove sensitive entries before resuming.
 
 ## When it goes online
 
-Only in these cases:
+- **Dictionary downloads** contact the resource repository.
 
 - **Checking for updates**: once a day, see below.
 - **AI services**: off by default; when on, data goes straight from your device to the provider you entered, never through Qingjian. For what's sent, see [AI services](../cloud/index.md#What-gets-sent).

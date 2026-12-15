@@ -33,6 +33,7 @@ object SearchIndex {
         page(
             MainActivity::class.java, R.string.app_name,
             R.string.learning_language_title to R.string.learning_language_note,
+            R.string.privacy_mode to R.string.privacy_note,
         ) + page(
             InputSettingsActivity::class.java, R.string.page_input,
             R.string.section_layout to null,

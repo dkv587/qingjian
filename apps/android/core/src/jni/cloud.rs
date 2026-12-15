@@ -20,7 +20,7 @@ struct TestOutcome {
 }
 
 fn settings_of(env: &mut JNIEnv<'_>, settings: &JString<'_>) -> Option<CloudSettings> {
-    if settings.is_null() {
+    if super::privacy::active() || settings.is_null() {
         return None;
     }
     let json = env.get_string(settings).map(String::from).ok()?;

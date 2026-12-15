@@ -44,6 +44,8 @@ pub struct ChatClient {
     /// 底层客户端。
     client: Client<OpenAIConfig>,
 
+    privacy: tokio::sync::watch::Receiver<bool>,
+
     /// 模型名。
     model: String,
 
@@ -73,6 +75,7 @@ impl ChatClient {
             .with_api_base(config.base_url.trim_end_matches('/'))
             .with_api_key(api_key);
         Self {
+            privacy: crate::privacy::subscribe(),
             client: Client::with_config(openai)
                 .with_http_service(ReqwestService::new(http_client(&config.base_url))),
             model: config.model.clone(),
@@ -175,6 +178,13 @@ impl ChatClient {
 
     /// 发一次请求，返回原始 JSON。
     async fn send(&self, body: &serde_json::Value) -> Result<serde_json::Value, PredictError> {
+        crate::privacy::guarded(self.privacy.clone(), self.send_allowed(body)).await
+    }
+
+    async fn send_allowed(
+        &self,
+        body: &serde_json::Value,
+    ) -> Result<serde_json::Value, PredictError> {
         if let Some(path) = &self.usage_path {
             ApiUsageStats::record_request(path);
         }

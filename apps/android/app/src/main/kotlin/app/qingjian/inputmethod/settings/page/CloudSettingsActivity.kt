@@ -5,6 +5,7 @@ import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.cloud.SecretStore
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.widget.Notice
 import kotlin.concurrent.thread
@@ -22,6 +23,7 @@ class CloudSettingsActivity : PageActivity() {
     private var testing = false
 
     override fun content(): List<View> {
+        if (PrivacyMode.active) return privacyNotice()
         val cloud = CloudConfig.load(this)
         return listOf(
             ui.group(getString(R.string.section_service), serviceRows(cloud) + actionRows(cloud), getString(R.string.cloud_note)),
@@ -105,6 +107,10 @@ class CloudSettingsActivity : PageActivity() {
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 testing = false
+                if (PrivacyMode.active) {
+                    rebuild()
+                    return@runOnUiThread
+                }
                 rebuild()
                 Notice.show(this, ui, message, if (ok) Notice.Kind.OK else Notice.Kind.FAIL)
             }

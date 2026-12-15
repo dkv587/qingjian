@@ -680,6 +680,7 @@ bad_index = "词库清单读不懂：{error}"
 index_too_new = "词库清单是新格式，要先更新输入法"
 
 [cloud_test]
+blocked = "隐私保护模式已暂停云端请求。"
 ok = "连接正常：{model} 在 {ms} ms 内回复"
 failed = "连接失败：{error}"
 no_key = "还没有填 API 密钥"

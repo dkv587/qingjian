@@ -1,0 +1,10 @@
+<resources>
+    <string name="privacy_mode">隐私保护模式</string>
+    <string name="privacy_note">暂停云端 AI、语音、剪贴板同步和日志。保留本地学习、词库下载和更新。</string>
+    <string name="privacy_paused">已暂停</string>
+    <string name="privacy_blocked">隐私保护模式已开启，此功能已暂停</string>
+    <string name="privacy_paused_note">此功能已暂停，原有设置已保留。可在青简首页的「联网服务」中关闭隐私保护模式。</string>
+    <string name="privacy_resume_title">关闭隐私保护模式并恢复同步？</string>
+    <string name="privacy_resume_note">之前已开启局域网同步。恢复后，手机上的剪贴板历史可能会同步到已配对的设备，包括保护期间复制的内容。</string>
+    <string name="privacy_resume">关闭并恢复同步</string>
+</resources>

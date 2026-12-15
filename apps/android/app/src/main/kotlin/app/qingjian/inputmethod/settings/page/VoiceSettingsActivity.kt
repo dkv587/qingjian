@@ -3,6 +3,7 @@ package app.qingjian.inputmethod.settings.page
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.voice.VoiceConfig
 import kotlin.concurrent.thread
@@ -17,6 +18,7 @@ class VoiceSettingsActivity : PageActivity() {
     private var testing = false
 
     override fun content(): List<View> {
+        if (PrivacyMode.active) return privacyNotice()
         val config = VoiceConfig.load(this)
         val providers = listOf(
             VoiceConfig.PROVIDER_NONE to getString(R.string.voice_provider_none),
@@ -90,6 +92,10 @@ class VoiceSettingsActivity : PageActivity() {
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
                 testing = false
+                if (PrivacyMode.active) {
+                    rebuild()
+                    return@runOnUiThread
+                }
                 rebuild()
                 Notice.show(this, ui, message, if (ok) Notice.Kind.OK else Notice.Kind.FAIL)
             }

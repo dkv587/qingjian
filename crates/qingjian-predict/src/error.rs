@@ -2,6 +2,9 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum PredictError {
+    #[error("cloud requests blocked by privacy mode")]
+    Blocked,
+
     #[error("no API key: set `api_key` in config or the `{0}` environment variable")]
     MissingApiKey(String),
 

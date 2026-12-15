@@ -66,6 +66,7 @@ impl CloudTest {
 
 fn describe(error: &PredictError) -> String {
     match error {
+        PredictError::Blocked => tr("cloud_test.blocked").to_owned(),
         PredictError::MissingApiKey(_) => tr("cloud_test.no_key").to_owned(),
         PredictError::Timeout(ms) => tr_args("cloud_test.timeout", &[("ms", ms)]),
         PredictError::EmptyReply => tr("cloud_test.empty").to_owned(),

@@ -19,6 +19,7 @@ mod config;
 mod connection;
 mod error;
 mod gloss;
+mod privacy;
 mod prompt;
 mod reply;
 mod suspension;
@@ -30,6 +31,7 @@ pub use config::PredictConfig;
 pub use connection::{ConnectionReport, ConnectionTest};
 pub use error::PredictError;
 pub use gloss::CloudGlossFiller;
+pub use privacy::set_cloud_blocked;
 
 pub use usage::{
     API_USAGE_FILE, API_USAGE_HOURLY_FILE, ApiUsageHour, ApiUsageHours, ApiUsageStats,

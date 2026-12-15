@@ -10,6 +10,8 @@ impl Session {
     /// 接上或断开云端（快捷翻译用）：`None`、或配置起不来（没填密钥）都退回不联网。返回接没接上。
     /// 不记接口用量：用量文件靠文件锁合并，安卓上不支持（`lock() not supported`）。
     pub fn set_cloud(&mut self, settings: Option<&CloudSettings>) -> bool {
+        // 更换服务或进入隐私模式，上一段输入框上下文随连接一起丢弃。
+        self.surrounding = None;
         let predictor = settings.map(|settings| CloudPredictor::new(&settings.predict_config()));
         match predictor {
             Some(Ok(predictor)) => {
@@ -17,7 +19,7 @@ impl Session {
                 true
             }
             Some(Err(error)) => {
-                tracing::warn!(%error, "云端配置起不来，快捷翻译不可用");
+                tracing::warn!(%error, "failed to configure cloud translation");
                 self.engine.set_predictor(Box::new(NoPredictor));
                 false
             }

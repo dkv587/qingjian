@@ -24,6 +24,7 @@ import app.qingjian.inputmethod.core.store.Themes
 import app.qingjian.inputmethod.core.store.UsageSummary
 import app.qingjian.inputmethod.core.store.Vocabulary
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
+import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.page.AboutActivity
 import app.qingjian.inputmethod.settings.page.AdvancedActivity
@@ -92,8 +93,8 @@ class HomePage(
 
     private fun signature(settings: Settings) = listOf(
         ImeState.of(activity), settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
-        settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity),
-        CloudConfig.load(activity).ready, VoiceConfig.load(activity).provider, UsageSummary.load(activity).todayHanzi,
+        settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity), PrivacyMode.active,
+        cloudReady(), voiceConfigured(), UsageSummary.load(activity).todayHanzi,
         glossaryMissing(settings),
     )
 
@@ -207,8 +208,9 @@ class HomePage(
             ui.group(
                 activity.getString(R.string.section_online),
                 listOf(
-                    ui.entry(Icon.CLOUD, R.string.section_cloud, setOrNot(CloudConfig.load(activity).ready), SKY) { open(CloudSettingsActivity::class.java) },
-                    ui.entry(Icon.MIC, R.string.page_voice, setOrNot(VoiceConfig.load(activity).provider != VoiceConfig.PROVIDER_NONE), RED) {
+                    ui.toggle(R.string.privacy_mode, R.string.privacy_note, PrivacyMode.active, onChange = ::togglePrivacy),
+                    ui.entry(Icon.CLOUD, R.string.section_cloud, setOrNot(cloudReady()), SKY) { open(CloudSettingsActivity::class.java) },
+                    ui.entry(Icon.MIC, R.string.page_voice, setOrNot(voiceConfigured()), RED) {
                         open(VoiceSettingsActivity::class.java)
                     },
                 ),
@@ -232,7 +234,31 @@ class HomePage(
         return !Native.hasGlossary(data.path, File(activity.filesDir, "user").path, language)
     }
 
-    private fun setOrNot(set: Boolean) = activity.getString(if (set) R.string.value_set else R.string.value_unset)
+    private fun cloudReady() = !PrivacyMode.active && CloudConfig.load(activity).ready
+    private fun voiceConfigured() = !PrivacyMode.active && VoiceConfig.load(activity).provider != VoiceConfig.PROVIDER_NONE
+
+    private fun setOrNot(set: Boolean) = activity.getString(when {
+        PrivacyMode.active -> R.string.privacy_paused
+        set -> R.string.value_set
+        else -> R.string.value_unset
+    })
+
+    private fun togglePrivacy(on: Boolean) {
+        if (!on && Settings.preferences(activity).getBoolean(ClipboardSync.KEY_ENABLED, false)) {
+            // 撤回开关动画，等用户确认后再恢复同步。
+            fillBody()
+            Sheet.confirm(
+                activity, ui, activity.getString(R.string.privacy_resume_title),
+                activity.getString(R.string.privacy_resume_note), activity.getString(R.string.privacy_resume),
+            ) {
+                PrivacyMode.set(activity, false)
+                fillBody()
+            }
+            return
+        }
+        PrivacyMode.set(activity, on)
+        fillBody()
+    }
 
     private fun vocabularyValue(settings: Settings): String? {
         if (settings.inputOptions.learningLanguage == InputOptions.LEARNING_OFF) return activity.getString(R.string.home_vocabulary_off)
