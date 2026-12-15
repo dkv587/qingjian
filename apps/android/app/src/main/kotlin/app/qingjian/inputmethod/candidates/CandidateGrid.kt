@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.text.TextPaint
+import android.text.TextUtils
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.candidates.grid.CandidateCell
 import app.qingjian.inputmethod.candidates.grid.CandidateRows
@@ -41,7 +43,10 @@ class CandidateGrid(
     private val separator = tint(if (palette.dark) 27 else 15)
     private val shade = tint(if (palette.dark) 30 else 20)
     private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
-    private val wordSp = 18f * textScale
+    private val wordPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = ink.dp(18f * textScale)
+        textAlign = Paint.Align.CENTER
+    }
     private val glossSp = 11f * textScale
     private val cloudDp = 16f * textScale
     private val cloudWidth = ink.dp(cloudDp + 4f)
@@ -111,7 +116,7 @@ class CandidateGrid(
         columnWidth = body.width() / columns
         delete.set(body.right - columnWidth, bottom - rowHeight, body.right, bottom)
         val widths = candidates.map { candidate ->
-            val word = ink.measure(candidate.text, wordSp) + if (candidate.cloud) cloudWidth else 0f
+            val word = wordPaint.measureText(candidate.text) + if (candidate.cloud) cloudWidth else 0f
             val gloss = candidate.senses.firstOrNull()?.let { ink.measure(glossText(it), glossSp) } ?: 0f
             maxOf(word, gloss) + ink.dp(10f)
         }
@@ -215,9 +220,14 @@ class CandidateGrid(
         val color = if (candidate.cloud) palette.cloud else palette.text
         val icon = if (candidate.cloud) cloudWidth else 0f
         val room = (maxWidth - icon).coerceAtLeast(1f)
-        ink.text(canvas, candidate.text, wordSp, color, cx + icon / 2, y, maxWidth = room)
+        val text = TextUtils.ellipsize(candidate.text, wordPaint, room, TextUtils.TruncateAt.END).toString()
+        wordPaint.color = color
+        canvas.withCandidateStyle(text, y, wordPaint) {
+            val baseline = y - (wordPaint.descent() + wordPaint.ascent()) / 2
+            canvas.drawText(text, cx + icon / 2, baseline, wordPaint)
+        }
         if (candidate.cloud) {
-            val shown = minOf(ink.measure(candidate.text, wordSp), room)
+            val shown = minOf(wordPaint.measureText(candidate.text), room)
             ink.icon(canvas, Icon.CLOUD, cx - shown / 2 - ink.dp(2f), y, cloudDp, palette.cloud)
         }
         if (gloss != null) {

@@ -111,7 +111,15 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
         val limit = word.width + 4f * density
         if (width > limit) paint.textScaleX = limit / width
         val x = word.x - minOf(width, limit) / 2
-        val baseline = word.y + shift - (paint.ascent() + paint.descent()) / 2
+        val cy = word.y + shift
+        val baseline = cy - (paint.ascent() + paint.descent()) / 2
+        canvas.withCandidateStyle(text, cy, paint) {
+            drawRuns(canvas, word, text, x, baseline)
+        }
+    }
+
+    private fun drawRuns(canvas: Canvas, word: StripWord, text: String, x: Float, baseline: Float) {
+        val paint = wordPaint
         paint.color = word.color
         if (word.diff.isEmpty()) {
             canvas.drawText(text, x, baseline, paint)

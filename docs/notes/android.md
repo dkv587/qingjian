@@ -44,7 +44,7 @@
 
 - 学习语言为「不显示」且候选没有译文时，`StripPainter` 从当前主题派生底板同色的候选条，按深浅色缓存，换主题或字号时重建。上屏联想（`follow_up_at` 有值）保留空提示行，与拼音行使用相同的字号和内边距，不生成拼音光标或触点。邮箱、算式等独立补全仍居中。拼音、候选、点击区域一起布局，`StripMeta.on_board` 让壳省去横竖分隔线，展开箭头对齐首个候选格。开启学习但当前词没有译文时仍用原主题。
 
-- `Renderer::render_strip` 负责排版并绘制拼音、图标、译文、背景与高亮。候选和联想正文保留布局盒，按 `StripMeta.words` 传出的坐标、字号、主题颜色与 UTF-16 差异范围，由 `CandidateStrip` 用系统默认字体绘制。彩色 emoji 预留全角宽度，只画一次。
+- `Renderer::render_strip` 负责排版并绘制拼音、图标、译文、背景与高亮。候选和联想正文保留布局盒，按 `StripMeta.words` 传出的坐标、字号、主题颜色与 UTF-16 差异范围，由 `CandidateStrip` 用系统默认字体绘制。它和展开面板 `CandidateGrid` 共用 `withCandidateStyle`。量宽后，含汉字的候选绕行中心纵向缩放到 94%，按字号的 1.6% 加描边。点击区域、拼音、译文和纯英文补全保持原样。彩色 emoji 预留全角宽度，只画一次。
   真机结果见 [design/rendering.md](../design/rendering.md)「Android 候选条」。
 - 长按候选弹气泡：左右排开译词，滑到哪条抬手上屏，对应桌面端修饰键 + 数字。删得掉的候选（Core `CandidateKind::forgettable`）末尾多一项「删除」（`Session::forget`，对应桌面端 ⇧ + 数字），结果用 toast 提示；
   没有译文时气泡里只有「删除」，不预选，得往上滑进气泡才算，免得长按松手误删。
