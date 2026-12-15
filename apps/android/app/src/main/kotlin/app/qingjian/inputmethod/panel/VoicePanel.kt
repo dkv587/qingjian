@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.Haptics
 import app.qingjian.inputmethod.panel.base.Ink
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
@@ -107,11 +108,15 @@ class VoicePanel(
         }
     }
 
+    var offline = false
+
     private fun hint() = when {
         recognizing -> "正在识别…"
+        !holding && offline -> context.getString(R.string.voice_local_tap)
         !holding -> "说完点下面的话筒"
         target == Target.CANCEL -> "松手撤回"
         target == Target.ACTION -> "松手$actionLabel"
+        offline -> context.getString(R.string.voice_local_hold)
         else -> "松手结束"
     }
 

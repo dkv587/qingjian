@@ -2,6 +2,7 @@ package app.qingjian.inputmethod.voice
 
 import android.content.Context
 import app.qingjian.inputmethod.cloud.SecretStore
+import app.qingjian.inputmethod.settings.PrivacyMode
 import org.json.JSONObject
 
 /**
@@ -9,7 +10,7 @@ import org.json.JSONObject
  * 密钥与云端那份一样经 [SecretStore] 加密，只存密文；[toJson] 是交给 Rust 的那份（含解好的密钥），只在调 JNI 时临时拼。
  */
 class VoiceConfig(val provider: String, val resourceId: String, private val apiKey: String?) {
-    /** 选了服务且填了密钥才算配好。 */
+    /** 仅供云端引擎与连接测试使用。 */
     val ready get() = provider == PROVIDER_VOLCENGINE && !apiKey.isNullOrBlank()
 
     /** 设置页显示用：只露末尾 4 位。 */
@@ -23,6 +24,7 @@ class VoiceConfig(val provider: String, val resourceId: String, private val apiK
 
     companion object {
         const val PROVIDER_NONE = "none"
+        const val PROVIDER_LOCAL = "local"
         const val PROVIDER_VOLCENGINE = "volcengine"
 
         /** 豆包流式语音识别模型 2.0 的两种计费方式（与 Rust 侧 `VolcengineConfig` 的常数一致）。 */
@@ -33,12 +35,17 @@ class VoiceConfig(val provider: String, val resourceId: String, private val apiK
         const val KEY_RESOURCE = "resource_id"
         private const val KEY_CIPHER = "api_key_cipher"
 
+        fun provider(context: Context) = prefs(context).getString(KEY_PROVIDER, null) ?: PROVIDER_NONE
+
+        internal fun route(context: Context) = VoiceRoute.select(provider(context), PrivacyMode.active)
+
         fun load(context: Context): VoiceConfig {
             val prefs = prefs(context)
+            val provider = provider(context)
             return VoiceConfig(
-                prefs.getString(KEY_PROVIDER, null) ?: PROVIDER_NONE,
+                provider,
                 prefs.getString(KEY_RESOURCE, null) ?: RESOURCE_HOURLY,
-                prefs.getString(KEY_CIPHER, null)?.let(SecretStore::open),
+                if (provider == PROVIDER_VOLCENGINE) prefs.getString(KEY_CIPHER, null)?.let(SecretStore::open) else null,
             )
         }
 

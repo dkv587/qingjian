@@ -10,7 +10,7 @@ Pinyin conversion, personalized ranking and local dictionary lookups run on your
 
 Turn on **Privacy mode** under **Online services** on the home screen. It is off by default and stays as you set it after a restart.
 
-- This pauses cloud suggestions, sentence completion, gloss requests, quick translation, selected text translation, microphone recording, speech recognition, clipboard sync and Qingjian diagnostic logs. It cannot recall data already sent.
+- This pauses cloud suggestions, sentence completion, gloss requests, quick translation, selected text translation, cloud speech recognition, clipboard sync and Qingjian diagnostic logs. On-device dictation still uses the microphone when you start it. It cannot recall data already sent.
 - Local learning, statistics and clipboard history keep their existing settings. Dictionary downloads and app updates can still use the network. Existing data and logs are preserved.
 - Turning the mode off restores your settings. If clipboard sync was on, Qingjian asks before resuming it. Clipboard history from this period may then sync to paired devices. Remove sensitive entries before resuming.
 
@@ -20,7 +20,7 @@ Turn on **Privacy mode** under **Online services** on the home screen. It is off
 
 - **Checking for updates**: once a day, see below.
 - **AI services**: off by default; when on, data goes straight from your device to the provider you entered, never through Qingjian. For what's sent, see [AI services](../cloud/index.md#What-gets-sent).
-- **Voice input on Android**: while you speak, the audio is sent to the speech recognition service you entered; see [Android](../platforms/android.md#Voice-input).
+- **Voice input on Android**: on-device Mandarin never saves or uploads audio. Doubao sends audio to Volcano Engine. The resulting text follows the same settings as typed text. See [Android](../platforms/android.md#Voice-input).
 
 ### Checking for updates
 

@@ -1,0 +1,14 @@
+<resources>
+    <string name="voice_provider_local">On device · Mandarin</string>
+    <string name="voice_local_short">On device</string>
+    <string name="voice_cloud_short">Doubao</string>
+    <string name="voice_cloud_paused_label">Doubao (paused)</string>
+    <string name="voice_cloud_paused">Privacy mode paused cloud speech. Select on-device recognition in speech settings.</string>
+    <string name="voice_local_note">Mandarin recognition works offline. Audio stays on this device and is never saved. Tap the mic or hold the space bar to speak.</string>
+    <string name="voice_local_setup">Choose on-device Mandarin to dictate offline without an API key.</string>
+    <string name="voice_local_tap">Offline · Tap mic to finish</string>
+    <string name="voice_local_hold">Offline · Release to finish</string>
+    <string name="voice_mic_failed">Could not open the microphone. Check permission or try again.</string>
+    <string name="voice_local_failed">Offline recognition failed. Try again.</string>
+    <string name="voice_no_speech">No speech detected. Try again.</string>
+</resources>

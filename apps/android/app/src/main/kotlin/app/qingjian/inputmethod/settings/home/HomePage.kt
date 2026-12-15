@@ -45,6 +45,7 @@ import app.qingjian.inputmethod.settings.widget.Sheet
 import app.qingjian.inputmethod.update.AppUpdates
 import app.qingjian.inputmethod.update.UpdateRelease
 import app.qingjian.inputmethod.voice.VoiceConfig
+import app.qingjian.inputmethod.voice.VoiceRoute
 import java.io.File
 import java.util.Locale
 
@@ -94,7 +95,7 @@ class HomePage(
     private fun signature(settings: Settings) = listOf(
         ImeState.of(activity), settings.theme, settings.appearance, settings.inputOptions.learningLanguage,
         settings.recordClipboard, settings.clipboardLimit, ClipboardSync.enabled(activity), PrivacyMode.active,
-        cloudReady(), voiceConfigured(), UsageSummary.load(activity).todayHanzi,
+        cloudReady(), voiceLabel(), UsageSummary.load(activity).todayHanzi,
         glossaryMissing(settings),
     )
 
@@ -210,7 +211,7 @@ class HomePage(
                 listOf(
                     ui.toggle(R.string.privacy_mode, R.string.privacy_note, PrivacyMode.active, onChange = ::togglePrivacy),
                     ui.entry(Icon.CLOUD, R.string.section_cloud, setOrNot(cloudReady()), SKY) { open(CloudSettingsActivity::class.java) },
-                    ui.entry(Icon.MIC, R.string.page_voice, setOrNot(voiceConfigured()), RED) {
+                    ui.entry(Icon.MIC, R.string.page_voice, voiceLabel(), RED) {
                         open(VoiceSettingsActivity::class.java)
                     },
                 ),
@@ -235,7 +236,12 @@ class HomePage(
     }
 
     private fun cloudReady() = !PrivacyMode.active && CloudConfig.load(activity).ready
-    private fun voiceConfigured() = !PrivacyMode.active && VoiceConfig.load(activity).provider != VoiceConfig.PROVIDER_NONE
+    private fun voiceLabel() = activity.getString(when (VoiceConfig.route(activity)) {
+        VoiceRoute.LOCAL -> R.string.voice_local_short
+        VoiceRoute.CLOUD -> R.string.voice_cloud_short
+        VoiceRoute.PAUSED -> R.string.privacy_paused
+        VoiceRoute.OFF -> R.string.value_unset
+    })
 
     private fun setOrNot(set: Boolean) = activity.getString(when {
         PrivacyMode.active -> R.string.privacy_paused

@@ -9,6 +9,7 @@ import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.voice.VoiceConfig
+import app.qingjian.inputmethod.voice.VoiceRoute
 
 /**
  * 联网服务的配置交给引擎：云联想、释义兜底、快捷翻译用的大模型接口，与语音识别；配置页改了跟着换。
@@ -33,7 +34,7 @@ class CloudServices(private val context: Context, private val engine: Engine) {
 
     /** 「语音识别」配好了就交给引擎；解密钥走 Keystore，配置没变 [Engine] 不重交。 */
     fun syncVoice() {
-        engine.setVoice(if (PrivacyMode.active) null else VoiceConfig.load(context))
+        engine.setVoice(if (VoiceConfig.route(context) == VoiceRoute.CLOUD) VoiceConfig.load(context) else null)
     }
 
     /**

@@ -28,7 +28,7 @@ The top of the 设置 (Settings) tab shows whether Qingjian is the current input
 - **打字 (Typing)**: 输入 (Input), 键盘 (Keyboard), 外观 (Appearance) and 词库 (Dictionaries), each its own page, described below.
 - **学语言 (Learning a language)**: the learning language; changing it changes the glosses on the keyboard immediately. Choosing 不显示 (Don't show) hides glosses and stops recording new words.
 - **剪贴板 (Clipboard)**: the clipboard and local network sync; see [Android: tools and AI](android-tools.md#Clipboard-and-saved-phrases).
-- **联网服务 (Online services)**: enable [Privacy mode](../help/privacy.md#android-privacy-mode) to pause cloud AI, voice input, clipboard sync and diagnostic logs. It is off by default. For the cloud LLM see [Android: tools and AI](android-tools.md#Setting-up-AI-services); for speech recognition see [Android: keyboard and typing](android.md).
+- **联网服务 (Online services)**: enable [Privacy mode](../help/privacy.md#android-privacy-mode) to pause cloud AI, cloud speech, clipboard sync and diagnostic logs. On-device dictation remains available. It is off by default. For the cloud LLM see [Android: tools and AI](android-tools.md#Setting-up-AI-services); for speech recognition see [Android: keyboard and typing](android.md).
 - **数据 (Data)** and **关于 (About)**, see the end of this page.
 
 The right side of each row shows the current setting, such as the input method or theme in use.

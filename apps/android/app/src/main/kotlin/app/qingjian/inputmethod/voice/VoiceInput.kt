@@ -4,7 +4,6 @@ import android.content.Context
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.panel.VoicePanel
-import app.qingjian.inputmethod.settings.PrivacyMode
 
 /**
  * 语音输入的唯一入口：长按空格、工具栏话筒、全面屏底栏的语音键都走 [start]。
@@ -48,20 +47,20 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
 
     val active: Boolean get() = recognizer != null
 
-    /** 「语音识别」配好了就用 Rust 侧的识别方，否则是 [UnavailableRecognizer]。 */
-    private fun pick(): VoiceRecognizer = when {
-        engine.voiceAvailable -> EngineRecognizer(engine)
-        else -> UnavailableRecognizer
-    }
-
     /** 开始说话；[holding] 是按着空格说。返回开没开起来：不能用、要先申请权限都是 false。 */
     fun start(holding: Boolean): Boolean {
-        if (PrivacyMode.active) {
-            host.toast(context.getString(R.string.privacy_blocked))
-            return false
-        }
         if (active) return true
-        val picked = pick()
+        // 只走明确选择的服务。离线失败或切换配置时绝不回退到云端。
+        val route = VoiceConfig.route(context)
+        val picked = when (route) {
+            VoiceRoute.LOCAL -> OfflineRecognizer(context)
+            VoiceRoute.CLOUD -> EngineRecognizer(context, engine)
+            VoiceRoute.PAUSED -> {
+                host.toast(context.getString(R.string.voice_cloud_paused))
+                return false
+            }
+            VoiceRoute.OFF -> UnavailableRecognizer
+        }
         if (!picked.available) {
             host.voiceNeedsSetup()
             return false
@@ -69,12 +68,14 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
         if (picked.needsMicrophone && !MicrophonePermissionActivity.granted(context)) {
             // 弹系统的权限框；给了就直接开始（按着空格的那次手指早抬起了，按点按算）
             MicrophonePermissionActivity.request(context) { granted ->
-                if (granted) start(holding = false) else host.toast(context.getString(R.string.voice_no_permission))
+                if (!granted) host.toast(context.getString(R.string.voice_no_permission))
+                else if (VoiceConfig.route(context) == route) start(holding = false)
             }
             return false
         }
         host.prepareVoice()
         val panel = host.openVoicePanel(this) ?: return false
+        panel.offline = route == VoiceRoute.LOCAL
         panel.holding = holding
         this.panel = panel
         after = After.NOTHING

@@ -6,6 +6,7 @@ import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.voice.VoiceConfig
+import app.qingjian.inputmethod.voice.VoiceRoute
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
@@ -13,29 +14,41 @@ import org.json.JSONObject
 class VoiceSettingsActivity : PageActivity() {
     override val title = R.string.page_voice
 
-    /** 上次「测试连接」的结果；测试中是「测试中…」。 */
-    /** 测试连接还在等结果；这时按钮显示「测试中…」、不响应。 */
     private var testing = false
 
     override fun content(): List<View> {
-        if (PrivacyMode.active) return privacyNotice()
-        val config = VoiceConfig.load(this)
-        val providers = listOf(
-            VoiceConfig.PROVIDER_NONE to getString(R.string.voice_provider_none),
-            VoiceConfig.PROVIDER_VOLCENGINE to getString(R.string.voice_provider_volcengine),
-        )
-        val provider = providers.indexOfFirst { it.first == config.provider }.coerceAtLeast(0)
+        val selected = VoiceConfig.provider(this)
+        val route = VoiceConfig.route(this)
+        val paused = route == VoiceRoute.PAUSED
+        val providers = buildList {
+            add(VoiceConfig.PROVIDER_NONE to getString(R.string.voice_provider_none))
+            add(VoiceConfig.PROVIDER_LOCAL to getString(R.string.voice_provider_local))
+            if (!PrivacyMode.active || paused) {
+                add(VoiceConfig.PROVIDER_VOLCENGINE to getString(
+                    if (paused) R.string.voice_cloud_paused_label else R.string.voice_provider_volcengine,
+                ))
+            }
+        }
+        val provider = providers.indexOfFirst { it.first == selected }.coerceAtLeast(0)
         val rows = mutableListOf<View>(
-            ui.picker(R.string.voice_provider, providers[provider].second, providers.map { it.second }, provider) {
-                VoiceConfig.set(this, VoiceConfig.KEY_PROVIDER, providers[it].first)
+            ui.picker(R.string.voice_provider, providers[provider].second, providers.map { it.second }, provider, enabled = !testing) {
+                val choice = providers[it].first
+                if (!PrivacyMode.active || choice != VoiceConfig.PROVIDER_VOLCENGINE) {
+                    VoiceConfig.set(this, VoiceConfig.KEY_PROVIDER, choice)
+                }
                 rebuild()
             },
         )
-        val volcengine = config.provider == VoiceConfig.PROVIDER_VOLCENGINE
-        if (volcengine) rows += volcengineRows(config)
-        return listOf(
-            ui.group(null, rows,getString(if (volcengine) R.string.voice_note else R.string.voice_none_note)),
-        )
+        val note = when (route) {
+            VoiceRoute.LOCAL -> R.string.voice_local_note
+            VoiceRoute.PAUSED -> R.string.voice_cloud_paused
+            VoiceRoute.CLOUD -> {
+                rows += volcengineRows(VoiceConfig.load(this))
+                R.string.voice_note
+            }
+            VoiceRoute.OFF -> R.string.voice_local_setup
+        }
+        return listOf(ui.group(null, rows, getString(note)))
     }
 
     private fun volcengineRows(config: VoiceConfig): List<View> {

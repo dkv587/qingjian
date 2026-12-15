@@ -1,6 +1,6 @@
 # 语音与滑行输入
 
-手机特有的两种输入方式（2026-10-20）。框架先搭好：入口、界面、设置项和跨平台接口都已定下，识别与解码的实现往里填，只换实现，不动入口与界面。语音已接上火山引擎的云端识别，滑行按词表给轨迹打分解码。
+手机特有的两种输入方式（2026-10-20）。框架先搭好：入口、界面、设置项和跨平台接口都已定下，识别与解码的实现往里填，只换实现，不动入口与界面。语音已接上 Android 离线听写和火山引擎的云端识别，滑行按词表给轨迹打分解码。
 Android 上怎么接的见 [notes/android.md](../notes/android.md)「语音输入」。
 
 ## 分工
@@ -9,7 +9,7 @@ Android 上怎么接的见 [notes/android.md](../notes/android.md)「语音输�
 
 | | Rust（各平台共用） | 平台壳 |
 |---|---|---|
-| 语音 | 识别结果上屏 `Engine::commit_voice`；云端与本地离线识别实现 `qingjian_core::Transcriber`（云端在 `qingjian-voice`） | 录音、系统自带的识别器、麦克风权限、语音面板、识别服务的设置页与密钥保管 |
+| 语音 | 识别结果上屏 `Engine::commit_voice`；云端识别实现 `qingjian_core::Transcriber`（云端在 `qingjian-voice`） | 录音、Android 离线 SDK、系统自带的识别器、麦克风权限、语音面板、识别服务的设置页与密钥保管 |
 | 滑行 | 解码 `qingjian_core::SwipeDecoder`（轨迹 + 键位几何 → 字母串），解出的字母经 Session 像点按一样进组句 | 判定点按还是滑行、记轨迹、画轨迹、交键位几何 |
 
 ## 语音
@@ -27,7 +27,7 @@ Android 上怎么接的见 [notes/android.md](../notes/android.md)「语音输�
 
 - **系统识别器**（Android `SpeechRecognizer`、iOS `SFSpeechRecognizer`）：平台 API，实现留在壳里。
 - **调系统语音输入法**：把输入法临时切过去，结果由那个输入法直接写进输入框，壳里实现，不经 Core。
-- **云端识别**、**本地离线模型**：各平台都能用，实现 Core 的 `Transcriber`，放独立 crate（与云联想一样，Core 本身不联网）。
+- **云端识别**：各平台都能用，实现 Core 的 `Transcriber`，放独立 crate（与云联想一样，Core 本身不联网）。
 
 `Transcriber` 是非阻塞接口：`start(采样率)` → 若干次 `feed(单声道 16 位 PCM)` → `finish()` 或 `cancel()`，结果由壳定时 `poll()` 取，事件是中间结果、最终结果、出错三种。
 `available()` 为假时入口只提示「还不能用」。
@@ -42,7 +42,9 @@ Android 上怎么接的见 [notes/android.md](../notes/android.md)「语音输�
 - 配置（服务、密钥、计费方式）是平台设置里单独一页，与云联想、翻译用的大模型配置分开：两者是不同的服务、不同的密钥，用户可能只开一样。
 - 出错（密钥无效、没网、服务繁忙、超时）交回一句给用户看的话，入口照常收起面板。
 
-本机离线识别以后作为另一个识别服务加进同一个设置项，用户自己选：离线不联网、不花钱，云端更准。
+### 本地普通话听写
+
+Android 壳通过 sherpa-onnx 的 Android SDK 直接读取 APK 里的模型，作为 `VoiceRecognizer` 的另一种实现。应用显式选择本地或云端，失败时不跨服务重试。音频仅保留在内存，隐私保护开启时只有本地识别可录音。
 
 ### 交互
 

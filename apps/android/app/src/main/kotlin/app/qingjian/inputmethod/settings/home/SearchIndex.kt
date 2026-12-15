@@ -120,7 +120,7 @@ object SearchIndex {
             R.string.gloss_fill_title to R.string.gloss_fill_note,
         ) + page(
             VoiceSettingsActivity::class.java, R.string.page_voice,
-            R.string.voice_provider to null,
+            R.string.voice_provider to R.string.voice_provider_local,
             R.string.voice_resource to null,
             R.string.voice_key to null,
         ) + page(

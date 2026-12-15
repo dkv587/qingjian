@@ -1,0 +1,14 @@
+<resources>
+    <string name="voice_provider_local">本地离线 · 普通话</string>
+    <string name="voice_local_short">本地离线</string>
+    <string name="voice_cloud_short">豆包语音</string>
+    <string name="voice_cloud_paused_label">豆包语音（已暂停）</string>
+    <string name="voice_cloud_paused">隐私保护已暂停云端语音，可在「语音识别」里选择本地离线。</string>
+    <string name="voice_local_note">内置普通话模型，断网可用。录音只在手机上处理，不保存音频。点话筒或长按空格开始说话。</string>
+    <string name="voice_local_setup">选择「本地离线 · 普通话」即可断网听写，无需密钥。</string>
+    <string name="voice_local_tap">离线听写 · 说完点话筒</string>
+    <string name="voice_local_hold">离线听写 · 松手结束</string>
+    <string name="voice_mic_failed">无法打开麦克风，请检查权限或稍后再试</string>
+    <string name="voice_local_failed">离线识别失败，请重试</string>
+    <string name="voice_no_speech">没有听清，请再说一遍</string>
+</resources>

@@ -1,4 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.net.URI
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -94,6 +96,7 @@ android {
     sourceSets["main"].apply {
         jniLibs.srcDir(nativeLibs)
         assets.srcDir(bundledAssets)
+        assets.srcDir(layout.buildDirectory.dir("speech/assets"))
     }
     if (project.hasProperty("sideBySide")) sourceSets["debug"].res.srcDir("src/sideBySide/res")
     if (forkVersion != null) sourceSets["release"].res.srcDir("src/sideBySide/res")
@@ -171,11 +174,92 @@ val stageData by tasks.registering(Sync::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(cargoNdk, stageData)
+    dependsOn(cargoNdk, stageData, "stageVoice")
 }
 
 dependencies {
     implementation("androidx.autofill:autofill:1.3.0")
     implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")
+}
+
+// 只在构建时下载，按 SHA-256 固定版本。手机端直接从 APK 读取普通话模型。
+fun verifiedDownload(taskName: String, url: String, sha256: String): TaskProvider<Task> {
+    val target = rootDir.resolve(".gradle/voice/$sha256/${url.substringAfterLast('/')}")
+    return tasks.register(taskName) {
+        inputs.property("url", url)
+        inputs.property("sha256", sha256)
+        outputs.file(target)
+        doLast {
+            fun matches(file: File): Boolean {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it) } == sha256
+            }
+            if (target.isFile && matches(target)) return@doLast
+            check(!gradle.startParameter.isOffline) { "Missing verified asset: $target" }
+            val temp = File.createTempFile("voice-", ".part", target.parentFile)
+            try {
+                val connection = URI(url).toURL().openConnection()
+                connection.connectTimeout = 30_000
+                connection.readTimeout = 90_000
+                connection.getInputStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                check(matches(temp)) { "SHA-256 mismatch for $url" }
+                check(temp.renameTo(target)) { "Cannot install $target" }
+            } finally {
+                temp.delete()
+            }
+        }
+    }
+}
+
+val releases = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
+val speechRuntime = verifiedDownload(
+    "fetchSpeechRuntime", "$releases/v1.13.2/sherpa-onnx-static-link-onnxruntime-1.13.2.aar",
+    "9b2a290b8c7f31bd0aba35abb4628e87fe8d0eb71796a98aa12f3acd089ceaed",
+)
+dependencies.add("implementation", files(speechRuntime))
+
+val model = verifiedDownload(
+    "fetchSpeechModel", "$releases/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
+    "2cbd71b640d9c37d3784f29367333a4577b0398b62e9deeed418170b081cba8b",
+)
+val ort = "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.24.3"
+val licenses = listOf(
+    verifiedDownload(
+        "fetchSherpaLicense", "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.2/LICENSE",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    ),
+    verifiedDownload(
+        "fetchOrtLicense", "$ort/LICENSE",
+        "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    ),
+    verifiedDownload(
+        "fetchOrtNotices", "$ort/ThirdPartyNotices.txt",
+        "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2",
+    ),
+)
+
+tasks.register<Sync>("stageVoice") {
+    into(layout.buildDirectory.dir("speech/assets/voice"))
+    dependsOn(model)
+    from(tarTree(resources.bzip2(files(model).singleFile))) {
+        include("*/tokens.txt", "*/*.int8.onnx")
+        includeEmptyDirs = false
+        eachFile { path = name.substringBefore("-epoch") }
+    }
+    from("src/main/voice/NOTICE.txt") { into("licenses") }
+    licenses.forEach { source ->
+        from(files(source)) {
+            into("licenses")
+            rename { "${source.name}.txt" }
+        }
+    }
 }

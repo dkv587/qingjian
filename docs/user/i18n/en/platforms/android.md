@@ -5,7 +5,7 @@ description: "Qingjian for Android (preview): enabling it, keyboard types, candi
 ---
 
 Qingjian for Android is a preview with fewer features than the desktop versions, and it has no local sentence model yet, so its first choice for long sentences is weaker. It ships as an arm64 APK for Android 8.0 and later: download `qingjian-<version>-android-arm64.apk` from [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) and open it on the phone to install; when the system asks, allow your browser or file manager to install unknown apps. For a new version, download the new APK and install it over the old one; your typing habits and settings are kept. To build it yourself, follow the instructions in the `apps/android` folder of the source repository.
-Pinyin conversion, dictionaries, learning and statistics all happen on the phone; only translation, gloss filling, cloud suggestions and voice input go online, and they require a provider you enter yourself.
+Pinyin conversion, dictionaries, learning and statistics all happen on the phone; only translation, gloss filling, cloud suggestions and cloud voice input go online, and they require a provider you enter yourself.
 
 The other two pages in this group: [Android: tools and AI](android-tools.md), [Android: vocabulary book and settings](android-settings.md).
 
@@ -61,14 +61,18 @@ The 试一试 (Try it) box on the home screen lets you try typing right away.
 
 ## Voice input
 
-First choose a recognition service under 设置 → 语音识别 (Settings → Speech recognition) in the Qingjian app. Currently you can choose Volcano Engine's Doubao streaming speech recognition: enable it in the Volcano Engine console, create an API key and enter it here, choose the billing type you signed up for (hourly or concurrent), and tap 测试连接 (Test connection) to check.
+First choose a recognition service under 设置 → 语音识别 (Settings → Speech recognition) in the Qingjian app. Speech input is off by default. Updating keeps your selection.
+
+- Choose **On device · Mandarin** for offline dictation, including in privacy mode. The model is bundled with the app. No key is required. Audio stays in memory and the recognizer never falls back to the cloud. Punctuation is manual.
+- Doubao streaming recognition requires a network connection and pauses in privacy mode. Enable it in the Volcano Engine console, create an API key and enter it here, choose the billing type you signed up for (hourly or concurrent), and tap 测试连接 (Test connection) to check.
+
 These settings are separate from the 云端大模型 (Cloud LLM) used for translation, and don't affect each other; the key is stored encrypted on the phone. Without a recognition service, tapping a voice entry point shows a line in place of the toolbar; tap it to open the 语音识别 (Speech recognition) page.
 
 - Three entry points: hold the space bar for a moment (设置 → 键盘 → 手势 → 长按空格说话 (Settings → Keyboard → Gestures → Hold space to talk), on by default), the microphone in the toolbar, and the voice key in the bottom bar on full-screen phones. The first time, the system asks whether to allow Qingjian to use the microphone.
 - As you speak, the recognized text appears in the input field (underlined, not final yet) and is finalized when you finish.
 - Holding the space bar: release to finish; slide onto 撤回输入 (Withdraw) on the left and release to discard that part; slide onto the area on the right and release to finalize and immediately perform the field's action (Send in a chat box). Sliding left and right while holding the space bar still moves the cursor.
-- Tapping in: tap the microphone or keyboard icon below when you've finished to return to the keyboard; tap ⌄ to finish and close the keyboard; the two arcs can be tapped too.
-- While you speak, the audio is sent to Volcano Engine for recognition, which uses data and incurs service charges. Recognized text counts toward your typing statistics like typed text, and is converted to Traditional Chinese when Traditional output is on.
+- Tapping in: tap the microphone or keyboard icon below when you've finished to return to the keyboard; tap ⌄ to finish and close the keyboard; tap Withdraw to discard the dictation before changing fields. Switching fields stops the microphone but the app may keep intermediate text.
+- Only Doubao sends audio to Volcano Engine and incurs data and service charges. Recognized text counts toward your typing statistics like typed text, and is converted to Traditional Chinese when Traditional output is on.
 
 ## Swipe typing
 

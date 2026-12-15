@@ -269,7 +269,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
         Native.setVoice(handle, json)
     }
 
-    /** Rust 侧有能用的识别方（云端、离线模型）：「语音识别」里配好了。 */
+    /** Rust 侧有能用的云端识别方：「语音识别」里配好了。 */
     val voiceAvailable: Boolean get() = ready && Native.voiceAvailable(handle)
 
     fun voiceStart(sampleRate: Int) {

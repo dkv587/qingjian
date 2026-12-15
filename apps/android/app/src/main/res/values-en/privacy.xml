@@ -1,6 +1,6 @@
 <resources>
     <string name="privacy_mode">Privacy mode</string>
-    <string name="privacy_note">Pause cloud AI, speech recognition, clipboard sync and diagnostic logs. Keep local learning, dictionary downloads and app updates.</string>
+    <string name="privacy_note">Pause cloud AI, cloud speech, clipboard sync and logs. Keep offline speech, learning, downloads and updates.</string>
     <string name="privacy_paused">Paused</string>
     <string name="privacy_blocked">Privacy mode has paused this feature</string>
     <string name="privacy_paused_note">Your settings are saved. To use this feature, turn off Privacy mode under Online services on the home screen.</string>
