@@ -1,0 +1,26 @@
+<resources>
+    <string name="toolbox_title">Toolbox</string>
+    <string name="toolbox_layout">Layout</string>
+    <string name="toolbox_emoji">Emoji</string>
+    <string name="toolbox_symbols">Symbols</string>
+    <string name="toolbox_customize">Toolbar</string>
+    <string name="toolbox_clipboard">Clipboard</string>
+    <string name="toolbox_phrases">Phrases</string>
+    <string name="toolbox_translate">Translate</string>
+    <string name="toolbox_edit">Edit text</string>
+    <string name="toolbox_height">Height</string>
+    <string name="toolbox_skin">Themes</string>
+    <string name="toolbox_keyboard">Keyboard</string>
+    <string name="toolbox_switch">Switch IME</string>
+    <string name="toolbox_dict">Dictionary</string>
+    <string name="toolbox_traditional">Traditional</string>
+    <string name="toolbox_traditional_mark">繁</string>
+    <string name="toolbox_chinese">Keep CN</string>
+    <string name="toolbox_cursor">Cursor</string>
+    <string name="page_game_keyboard">Gaming</string>
+    <string name="haptic_title">Vibration</string>
+    <string name="popup_title">Key popups</string>
+    <string name="flick_symbols_title">Flick up</string>
+    <string name="swipe_input_title">Glide</string>
+    <string name="fullscreen_title">Full screen</string>
+</resources>

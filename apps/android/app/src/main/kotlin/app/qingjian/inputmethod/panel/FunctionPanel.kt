@@ -1,163 +1,214 @@
+//! 工具栏左端的「青」打开工具箱。三页分别放常用工具、键盘调整和快捷开关。
+
 package app.qingjian.inputmethod.panel
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.RectF
+import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
+import androidx.core.graphics.ColorUtils
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.hand.HandMode
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 import app.qingjian.inputmethod.panel.base.PanelView
-import app.qingjian.inputmethod.panel.base.Tabs
+import app.qingjian.inputmethod.panel.toolbox.ToolboxLayout
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.page.AppearanceActivity
+import app.qingjian.inputmethod.settings.page.DictionariesActivity
+import app.qingjian.inputmethod.settings.page.KeyboardSettingsActivity
 import app.qingjian.inputmethod.theme.Palette
+import kotlin.math.abs
 
-/**
- * 点工具栏 logo 进的功能面板：「常用功能」是图标宫格，「键盘设置」是就地改的开关；
- * 右上角进完整设置页。整块圆角卡片垫在键盘底色上。
- */
 @SuppressLint("ViewConstructor")
 class FunctionPanel(
     context: Context,
     palette: Palette,
     actions: PanelActions,
     headerHeight: Float,
-    private val settings: Settings,
+    settings: Settings,
+    initialPage: Int,
     toggleHand: () -> Unit,
 ) : PanelView(context, palette, actions, headerHeight) {
-    /** 一格功能；[glyph] 不为 null 时画字不画图标，[on] 是开关类功能开着（品牌色加对勾，同键盘选择）。 */
-    private class Feature(
-        val icon: Icon?,
-        val label: String,
-        val glyph: String? = null,
-        val on: Boolean = false,
+    private inner class Tool(
+        val icon: Icon,
+        title: Int,
+        val active: Boolean = false,
         val run: PanelActions.() -> Unit,
+    ) {
+        val label = context.getString(title)
+    }
+
+    private fun toggle(icon: Icon, title: Int, key: String, on: Boolean) = Tool(icon, title, on) { setToggle(key, !on) }
+
+    private val leftRail = settings.arrangement == Settings.Arrangement.LEFT_THUMB
+    private val pages = listOf(
+        listOf(
+            Tool(Icon.KEYBOARD, R.string.toolbox_layout) { openPanel(PanelKind.KEYBOARDS) },
+            Tool(Icon.EMOJI, R.string.toolbox_emoji) { openPanel(PanelKind.EMOJI) },
+            Tool(Icon.SYMBOLS, R.string.toolbox_symbols) { openPanel(PanelKind.SYMBOLS) },
+            Tool(Icon.ADD_TOOL, R.string.toolbox_customize) { openPanel(PanelKind.TOOLBAR) },
+            Tool(Icon.CLIPBOARD, R.string.toolbox_clipboard) { openPanel(PanelKind.CLIPBOARD) },
+            Tool(Icon.PHRASES, R.string.toolbox_phrases) { openPanel(PanelKind.PHRASES) },
+            Tool(Icon.TRANSLATE, R.string.toolbox_translate) { toggleTranslate() },
+            Tool(Icon.CURSOR, R.string.toolbox_edit) { openPanel(PanelKind.EDIT) },
+        ),
+        listOfNotNull(
+            Tool(Icon.RESIZE, R.string.toolbox_height) { startResize() },
+            if (actions.gameKeyboard == true) null else
+                Tool(Icon.ONE_HAND, R.string.hand_mode, settings.handMode != HandMode.STANDARD) { toggleHand() },
+            Tool(Icon.PALETTE, R.string.toolbox_skin) { openSettings(AppearanceActivity::class.java) },
+            Tool(Icon.TUNE, R.string.toolbox_keyboard) { openSettings(KeyboardSettingsActivity::class.java) },
+            Tool(Icon.GLOBE, R.string.toolbox_switch) { switchInputMethod() },
+            Tool(Icon.BOOK, R.string.toolbox_dict) { openSettings(DictionariesActivity::class.java) },
+            toggle(Icon.TRADITIONAL, R.string.toolbox_traditional, Settings.KEY_TRADITIONAL, settings.traditional),
+            actions.gameKeyboard?.let { Tool(Icon.GAME, R.string.page_game_keyboard, it) { toggleGameKeyboard() } },
+        ),
+        listOf(
+            toggle(Icon.VIBRATE, R.string.haptic_title, Settings.KEY_HAPTIC, settings.haptic),
+            toggle(Icon.POPUP, R.string.popup_title, Settings.KEY_POPUP, settings.keyPopup),
+            toggle(Icon.UP, R.string.flick_symbols_title, Settings.KEY_FLICK_SYMBOLS, settings.flickSymbols),
+            toggle(Icon.SWIPE, R.string.swipe_input_title, Settings.KEY_SWIPE_INPUT, settings.swipeInput),
+            Tool(Icon.LEFT, R.string.hand_symbol_side, leftRail) {
+                val side = if (leftRail) Settings.Arrangement.RIGHT_THUMB else Settings.Arrangement.LEFT_THUMB
+                setChoice(Settings.KEY_ARRANGEMENT, side.name)
+            },
+            toggle(Icon.FULL_SIZE, R.string.fullscreen_title, Settings.KEY_FULLSCREEN, settings.fullscreenAdapt),
+            toggle(Icon.LOCK, R.string.toolbox_chinese, Settings.KEY_KEEP_CHINESE, settings.keepChinese),
+            toggle(Icon.CURSOR, R.string.toolbox_cursor, Settings.KEY_SPACE_CURSOR, settings.spaceCursor),
+        ),
     )
 
-    private class Toggle(val key: String, val label: String, val note: String, val on: Boolean)
-
-    private val features = listOf(
-        Feature(Icon.EMOJI, "表情") { openPanel(PanelKind.EMOJI) },
-        Feature(Icon.SYMBOLS, "符号") { openPanel(PanelKind.SYMBOLS) },
-        Feature(Icon.KEYBOARD, "切换键盘") { openPanel(PanelKind.KEYBOARDS) },
-        Feature(null, "繁体", glyph = "繁", on = settings.traditional) {
-            setToggle(Settings.KEY_TRADITIONAL, !settings.traditional)
-        },
-        Feature(Icon.ONE_HAND, context.getString(R.string.hand_mode), on = settings.handMode != HandMode.STANDARD) {
-            toggleHand()
-        },
-        Feature(Icon.RESIZE, "键盘高度") { startResize() },
-        Feature(Icon.TUNE, "定制工具栏") { openPanel(PanelKind.TOOLBAR) },
-        Feature(Icon.GLOBE, "切换输入法") { switchInputMethod() },
-        Feature(Icon.SETTINGS, "设置") { openSettings() },
-    ).filterNot { actions.gameKeyboard == true && it.icon == Icon.ONE_HAND } + listOfNotNull(
-        actions.gameKeyboard?.let { on -> Feature(null, "游戏键盘", glyph = "游", on = on) { toggleGameKeyboard() } },
-    )
-
-    private val toggles
-        get() = listOf(
-            Toggle(Settings.KEY_ARRANGEMENT, context.getString(R.string.hand_symbol_side), "", settings.arrangement == Settings.Arrangement.LEFT_THUMB),
-            Toggle(Settings.KEY_HAPTIC, "按键震动", "", settings.haptic),
-            Toggle(Settings.KEY_POPUP, "按键气泡", "按下字母时在上面放大显示", settings.keyPopup),
-            Toggle(Settings.KEY_FULLSCREEN, "全面屏适配", "手势条那一截不留白，两个角各放一个键", settings.fullscreenAdapt),
-            Toggle(Settings.KEY_KEEP_CHINESE, "换语言时保留中文", "开着时总在中文和选的语言之间切", settings.keepChinese),
-        )
-
-    private val tabs = Tabs(ink, scrollable(true) { x, y -> y < headerHeight && x > ink.dp(BACK_WIDTH_DP) }, Tabs.Style.UNDERLINE)
-        .apply {
-            labels = listOf("常用功能", "键盘设置")
-            selected = lastTab
+    private val title = context.getString(R.string.toolbox_title)
+    private val traditionalMark = context.getString(R.string.toolbox_traditional_mark)
+    private val labels = GridLabels(pages.flatten().map { it.label }, 11f)
+    // 浅色装饰主题的译文色偏淡。保留原色相，逐步靠近主文字色，确保小字在卡片上可读。
+    private val labelColor = run {
+        val background = ColorUtils.compositeColors(palette.surface, ColorUtils.setAlphaComponent(palette.board, 255))
+        (0..4).firstNotNullOfOrNull { step ->
+            val color = ColorUtils.blendARGB(palette.gloss, palette.text, step / 4f)
+            color.takeIf { ColorUtils.calculateContrast(it, background) >= 4.5 }
+        } ?: palette.text
+    }
+    private val tile = RectF()
+    private lateinit var grid: ToolboxLayout
+    var page = initialPage.coerceIn(pages.indices)
+        private set
+    private var offset = 0f
+    private var dragStart = 0f
+    private var pressedTile: Int? = null
+    private val settle = ValueAnimator().apply {
+        interpolator = DecelerateInterpolator()
+        addUpdateListener {
+            offset = it.animatedValue as Float
+            invalidate()
         }
+    }
 
-    private val card = RectF()
-    private val knob = RectF()
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        settle.cancel()
+        offset = 0f
+        grid = ToolboxLayout(w.toFloat(), h.toFloat(), headerHeight, ink.density)
+    }
 
-    private val columns = 5
-    private val labels = GridLabels(features.map { it.label }, 13f)
+    override fun onDetachedFromWindow() {
+        settle.cancel()
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
-        drawHeader(canvas, tabs, Icon.SETTINGS)
-        card.set(ink.dp(10f), headerHeight, width - ink.dp(10f), height - ink.dp(8f))
-        ink.round(canvas, card, 16f, palette.surface)
-        if (tabs.selected == 0) drawFeatures(canvas) else drawToggles(canvas)
-    }
-
-    private fun cellWidth() = card.width() / columns
-
-    private fun cellHeight() = minOf(ink.dp(86f), card.height() / 2)
-
-    private fun drawFeatures(canvas: Canvas) {
-        val top = card.top + ink.dp(8f)
-        val labelSize = labels.size(cellWidth())
-        features.forEachIndexed { i, feature ->
-            val cx = card.left + cellWidth() * (i % columns + 0.5f)
-            val cy = top + cellHeight() * (i / columns + 0.5f)
-            val color = if (feature.on) palette.brand else palette.text
-            feature.icon?.let { ink.icon(canvas, it, cx, cy - ink.dp(12f), 30f, color) }
-            feature.glyph?.let { ink.text(canvas, it, 24f, color, cx, cy - ink.dp(12f), bold = true) }
-            if (feature.on) drawBadge(canvas, cx + ink.dp(18f), cy - ink.dp(26f))
-            val label = if (feature.on) palette.brand else palette.gloss
-            ink.text(canvas, feature.label, labelSize, label, cx, cy + ink.dp(20f))
+        val cy = headerHeight * 0.46f
+        ink.icon(canvas, Icon.BACK, ink.dp(29f), cy, 22f, palette.text)
+        ink.textStart(canvas, title, 16f, palette.text, ink.dp(46f), cy, width - ink.dp(BACK_WIDTH_DP))
+        ink.icon(canvas, Icon.GEAR, width - ink.dp(32f), cy, 23f, palette.text)
+        drawPage(canvas, page, offset)
+        if (offset < 0) drawPage(canvas, neighbour(1), offset + width)
+        if (offset > 0) drawPage(canvas, neighbour(-1), offset - width)
+        for (i in pages.indices) {
+            ink.fill.color = palette.text
+            if (i != page) ink.fill.alpha = 70
+            canvas.drawCircle(grid.dotX(i), grid.dotsY, ink.dp(3f), ink.fill)
         }
     }
 
-    private fun drawBadge(canvas: Canvas, cx: Float, cy: Float) {
-        ink.fill.color = palette.brand
-        canvas.drawCircle(cx, cy, ink.dp(7.5f), ink.fill)
-        ink.icon(canvas, Icon.CHECK, cx, cy, 13f, palette.onBrand)
-    }
-
-    private fun rowHeight() = card.height() / toggles.size
-
-    private fun drawToggles(canvas: Canvas) {
-        toggles.forEachIndexed { i, toggle ->
-            val top = card.top + rowHeight() * i
-            val cy = top + rowHeight() / 2
-            val left = card.left + ink.dp(20f)
-            val right = card.right - ink.dp(72f)
-            val showNote = toggle.note.isNotEmpty() && rowHeight() >= ink.dp(43f)
-            val labelY = if (showNote) cy - ink.dp(9f) else cy
-            ink.textStart(canvas, toggle.label, 16f, palette.text, left, labelY, right)
-            if (showNote) ink.textStart(canvas, toggle.note, 12f, palette.gloss, left, cy + ink.dp(10f), right)
-            drawSwitch(canvas, card.right - ink.dp(44f), cy, toggle.on)
-            if (i > 0) ink.line(canvas, left, top, card.right - ink.dp(20f), top, palette.faint)
+    private fun drawPage(canvas: Canvas, index: Int, dx: Float) {
+        val side = grid.size
+        val unit = side / ink.dp(62f)
+        val font = labels.size(side)
+        for ((i, tool) in pages[index].withIndex()) {
+            val x = grid.centerX(i) + dx
+            val y = grid.centerY(i)
+            if (x + side / 2 <= 0 || x - side / 2 >= width) continue
+            tile.set(x - side / 2, y - side / 2, x + side / 2, y + side / 2)
+            val down = index == page && i == pressedTile
+            ink.round(canvas, tile, 16f * unit, if (down) palette.accent else palette.surface)
+            val iconY = y - side * 0.145f
+            ink.icon(canvas, tool.icon, x, iconY, 25f * unit, palette.text, lineWidth = 1.5f)
+            if (tool.icon == Icon.TRADITIONAL) ink.text(canvas, traditionalMark, 13f * unit, palette.text, x, iconY)
+            ink.text(canvas, tool.label, font, labelColor, x, y + side * 0.245f)
+            if (tool.active) {
+                val cx = tile.right - side * 0.165f
+                val cy = tile.top + side * 0.165f
+                ink.fill.color = palette.brand
+                canvas.drawCircle(cx, cy, side * 0.103f, ink.fill)
+                ink.icon(canvas, Icon.CHECK, cx, cy, 11f * unit, palette.onBrand)
+            }
         }
     }
 
-    private fun drawSwitch(canvas: Canvas, cx: Float, cy: Float, on: Boolean) {
-        knob.set(cx - ink.dp(22f), cy - ink.dp(13f), cx + ink.dp(22f), cy + ink.dp(13f))
-        ink.round(canvas, knob, 13f, if (on) palette.brand else palette.functionalKey)
-        val kx = if (on) cx + ink.dp(9f) else cx - ink.dp(9f)
-        ink.fill.color = palette.surface
-        canvas.drawCircle(kx, cy, ink.dp(10f), ink.fill)
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val pressed = when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (settle.isRunning) null else grid.indexAt(event.x, event.y)
+            MotionEvent.ACTION_MOVE -> pressedTile?.takeIf { it == grid.indexAt(event.x, event.y) }
+            else -> null
+        }
+        if (pressedTile != pressed) {
+            pressedTile = pressed
+            invalidate()
+        }
+        return super.onTouchEvent(event)
     }
 
     override fun onTap(x: Float, y: Float) {
-        when {
-            isRightIcon(x, y) -> actions.openSettings()
-            y < headerHeight -> tabs.indexAt(x)?.let {
-                tabs.selected = it
-                lastTab = it
-            }
-
-            !card.contains(x, y) -> Unit
-            tabs.selected == 0 -> {
-                val row = ((y - card.top - ink.dp(8f)) / cellHeight()).toInt()
-                val column = ((x - card.left) / cellWidth()).toInt()
-                features.getOrNull(row * columns + column)?.run?.invoke(actions)
-            }
-
-            else -> toggles.getOrNull(((y - card.top) / rowHeight()).toInt())?.let {
-                if (it.key == Settings.KEY_ARRANGEMENT) {
-                    val next = if (it.on) Settings.Arrangement.RIGHT_THUMB else Settings.Arrangement.LEFT_THUMB
-                    actions.setChoice(it.key, next.name)
-                } else actions.setToggle(it.key, !it.on)
-            }
+        if (isRightIcon(x, y)) return actions.openSettings()
+        if (y < headerHeight || settle.isRunning) return
+        val dot = grid.dotAt(x, y)
+        if (dot != null) {
+            if (dot != page) move(if (dot == neighbour(1)) 1 else -1)
+            return
         }
+        val index = grid.indexAt(x, y) ?: return
+        pages[page].getOrNull(index)?.run?.invoke(actions)
     }
 
-    private companion object {
-        /** 上次停在哪一页；改开关会重建键盘，回来时还在这页。 */
-        var lastTab = 0
+    private fun neighbour(direction: Int) = (page + direction + pages.size) % pages.size
+
+    override fun swipeable(x: Float, y: Float): Boolean {
+        if (y < headerHeight) return false
+        settle.cancel()
+        dragStart = offset
+        return true
+    }
+
+    override fun onSwipe(dx: Float) {
+        pressedTile = null
+        offset = (dragStart + dx).coerceIn(-width.toFloat(), width.toFloat())
+    }
+
+    override fun onSwipeEnd(flungLeft: Boolean, cancelled: Boolean) {
+        move(grid.turn(offset, swipeVelocityX, cancelled))
+    }
+
+    /** 切换逻辑页时补回一页宽，保持松手瞬间的位置，再平滑对齐。 */
+    private fun move(direction: Int) {
+        page = neighbour(direction)
+        offset += direction * width
+        if (offset == 0f) return
+        settle.setFloatValues(offset, 0f)
+        settle.duration = (90 + 130 * abs(offset) / width).toLong()
+        settle.start()
     }
 }

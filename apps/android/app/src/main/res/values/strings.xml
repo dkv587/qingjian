@@ -176,7 +176,7 @@
     <string name="learning_title">学习输入习惯</string>
     <string name="learning_note">常选的词和自己打的新词排在前面；私密输入框里不学</string>
     <string name="traditional_variant_title">繁体字形</string>
-    <string name="traditional_variant_note">功能面板里开了「繁体」时用；只换字形，不换说法</string>
+    <string name="traditional_variant_note">工具箱里开了「繁体输入」时用；只换字形，不换说法</string>
     <string name="page_dictionaries">词库</string>
     <string name="section_domains">领域词库</string>
     <string name="domains_note">勾上的词库里的词也能打出来</string>
@@ -360,7 +360,7 @@
     <string name="game_glosses_title">显示译词</string>
     <string name="game_look_note">按住键盘顶上那一条拖动，位置按应用记住，下次打开还在原处。顶上左边的半圆按钮换透明度。</string>
     <string name="section_game_apps">用游戏键盘的应用</string>
-    <string name="game_apps_note">列表里只有横屏用青简打过字的应用。也可以在应用里点工具栏的青简标志，用功能面板的「游戏键盘」开关；点悬浮键盘左上角的键盘按钮就换回普通键盘。</string>
+    <string name="game_apps_note">列表里只有横屏用青简打过字的应用。也可以在应用里点工具栏的青简标志，用工具箱第二页的「游戏键盘」开关；点悬浮键盘左上角的键盘按钮就换回普通键盘。</string>
     <string name="game_apps_empty">还没有横屏打过字的应用</string>
     <string name="game_on_in_landscape">已给这个应用打开游戏键盘，横屏打字时换成悬浮小键盘</string>
     <string name="game_switched_off">这个应用换回普通键盘了，可在 设置 › 键盘 › 游戏键盘 重新打开</string>

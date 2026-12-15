@@ -8,13 +8,13 @@ import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND, GEAR, ADD_TOOL, VIBRATE, POPUP, SWIPE, GAME, TRADITIONAL }
 
     private val path = Path()
     private val oval = RectF()
     private val turn = Matrix()
 
-    fun draw(canvas: Canvas, icon: Icon, cx: Float, cy: Float, size: Float, paint: Paint) {
+    fun draw(canvas: Canvas, icon: Icon, cx: Float, cy: Float, size: Float, paint: Paint, lineWidth: Float = 1.7f) {
         path.rewind()
         when (icon) {
             Icon.BACK -> polyline(15f, 5f, 8f, 12f, 15f, 19f)
@@ -61,6 +61,45 @@ object PanelIcons {
             Icon.COPY -> copy()
             Icon.SAVE -> save()
             Icon.SETTINGS -> settings()
+            Icon.GEAR -> gear()
+            Icon.ADD_TOOL, Icon.TRADITIONAL -> {
+                oval.set(3.5f, 3.5f, 20.5f, 20.5f)
+                path.addRoundRect(oval, 3f, 3f, Path.Direction.CW)
+                if (icon == Icon.ADD_TOOL) {
+                    polyline(8f, 12f, 16f, 12f)
+                    polyline(12f, 8f, 12f, 16f)
+                }
+            }
+            Icon.VIBRATE -> {
+                oval.set(7f, 4f, 17f, 20f)
+                path.addRoundRect(oval, 2f, 2f, Path.Direction.CW)
+                polyline(4f, 7f, 2f, 10f, 4f, 14f, 2f, 17f)
+                polyline(20f, 7f, 22f, 10f, 20f, 14f, 22f, 17f)
+            }
+            Icon.POPUP -> {
+                oval.set(5f, 3f, 19f, 13f)
+                path.addRoundRect(oval, 3f, 3f, Path.Direction.CW)
+                polyline(8f, 13f, 10f, 16f, 14f, 16f, 16f, 13f)
+                polyline(8f, 20f, 16f, 20f)
+            }
+            Icon.SWIPE -> {
+                circle(5f, 17f, 2f)
+                path.moveTo(7f, 17f)
+                path.cubicTo(11f, 17f, 9f, 6f, 14f, 6f)
+                polyline(14f, 6f, 21f, 6f, 17f, 2f)
+                polyline(21f, 6f, 17f, 10f)
+            }
+            Icon.GAME -> {
+                path.moveTo(7f, 6f)
+                path.lineTo(17f, 6f)
+                path.cubicTo(21f, 6f, 24f, 21f, 19f, 19f)
+                polyline(19f, 19f, 16f, 16f, 8f, 16f, 5f, 19f)
+                path.cubicTo(0f, 21f, 3f, 6f, 7f, 6f)
+                polyline(6f, 11f, 10f, 11f)
+                polyline(8f, 9f, 8f, 13f)
+                circle(15f, 12f, 0.5f)
+                circle(18f, 10f, 0.5f)
+            }
             Icon.GLOBE -> globe()
             Icon.LOCK -> lock(open = false)
             Icon.UNLOCK -> lock(open = true)
@@ -96,7 +135,7 @@ object PanelIcons {
         val style = paint.style
         val width = paint.strokeWidth
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.7f
+        paint.strokeWidth = lineWidth
         paint.strokeJoin = Paint.Join.ROUND
         paint.strokeCap = Paint.Cap.ROUND
         canvas.drawPath(path, paint)
@@ -207,6 +246,19 @@ object PanelIcons {
         path.arcTo(oval, 0f, 180f, true)
         polyline(12f, 17.5f, 12f, 21f)
         polyline(8.5f, 21f, 15.5f, 21f)
+    }
+
+    /** 工具箱右上角的齿轮，八个齿之间用斜边过渡。 */
+    private fun gear() {
+        for (i in 0 until 32) {
+            val angle = Math.PI * (i - 0.5) / 16
+            val r = if (i % 4 < 2) 10f else 8f
+            val x = 12f + r * kotlin.math.cos(angle).toFloat()
+            val y = 12f + r * kotlin.math.sin(angle).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        circle(12f, 12f, 3.5f)
     }
 
     /** 六边形螺母加中间一个圈，和系统设置的齿轮区分开。 */

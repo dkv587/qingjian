@@ -2,6 +2,7 @@ package app.qingjian.inputmethod.panel
 
 import app.qingjian.inputmethod.core.store.PhraseItem
 import app.qingjian.inputmethod.settings.Settings
+import app.qingjian.inputmethod.settings.page.PageActivity
 
 /** 面板里能做的事，由输入法服务实现。 */
 interface PanelActions {
@@ -42,7 +43,9 @@ interface PanelActions {
     /** 回到键盘并进入拖动调高度。 */
     fun startResize()
 
-    fun openSettings()
+    fun openSettings(page: Class<out PageActivity>? = null)
+
+    fun toggleTranslate()
 
     fun switchInputMethod()
 

@@ -12,7 +12,7 @@ import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.theme.Palette
 
 /**
- * 定制工具栏（#777，功能面板「常用功能」里进），在键盘区原地编辑：上面一排是工具栏上的、按顺序，右上角「−」点了移除；
+ * 定制工具栏（#777，工具箱第一页进入），在键盘区原地编辑：上面一排是工具栏上的、按顺序，右上角「−」点了移除；
  * 下面是全部工具，放了的高亮，点没放的加到末尾、点放了的移除。左上角 ✓ 完成才写进设置并回到键盘，
  * 系统返回键放弃这次改动；右上角「恢复默认」先换成 [ToolbarTool.DEFAULT]，同样要点 ✓ 才算。
  */

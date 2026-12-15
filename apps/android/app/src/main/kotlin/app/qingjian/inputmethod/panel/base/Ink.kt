@@ -48,9 +48,9 @@ class Ink(val palette: Palette, val density: Float) {
         text.textAlign = Paint.Align.CENTER
     }
 
-    fun icon(canvas: Canvas, icon: PanelIcons.Icon, cx: Float, cy: Float, sizeDp: Float, color: Int) {
+    fun icon(canvas: Canvas, icon: PanelIcons.Icon, cx: Float, cy: Float, sizeDp: Float, color: Int, lineWidth: Float = 1.7f) {
         stroke.color = color
-        PanelIcons.draw(canvas, icon, cx, cy, dp(sizeDp), stroke)
+        PanelIcons.draw(canvas, icon, cx, cy, dp(sizeDp), stroke, lineWidth)
     }
 
     fun round(canvas: Canvas, rect: RectF, radiusDp: Float, color: Int) {

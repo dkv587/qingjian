@@ -1,0 +1,20 @@
+<resources>
+    <string name="toolbox_title">工具箱</string>
+    <string name="toolbox_layout">键盘选择</string>
+    <string name="toolbox_emoji">表情</string>
+    <string name="toolbox_symbols">符号</string>
+    <string name="toolbox_customize">定制工具栏</string>
+    <string name="toolbox_clipboard">剪贴板</string>
+    <string name="toolbox_phrases">常用语</string>
+    <string name="toolbox_translate">快捷翻译</string>
+    <string name="toolbox_edit">文本编辑</string>
+    <string name="toolbox_height">键盘高度</string>
+    <string name="toolbox_skin">键盘外观</string>
+    <string name="toolbox_keyboard">键盘设置</string>
+    <string name="toolbox_switch">切换输入法</string>
+    <string name="toolbox_dict">词库管理</string>
+    <string name="toolbox_traditional">繁体输入</string>
+    <string name="toolbox_traditional_mark">繁</string>
+    <string name="toolbox_chinese">保留中文</string>
+    <string name="toolbox_cursor">空格移光标</string>
+</resources>

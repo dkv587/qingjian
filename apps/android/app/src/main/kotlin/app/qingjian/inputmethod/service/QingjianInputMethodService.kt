@@ -57,6 +57,7 @@ import app.qingjian.inputmethod.settings.GameKeyboard
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.ToolbarTool
 import app.qingjian.inputmethod.settings.home.MainActivity
+import app.qingjian.inputmethod.settings.page.PageActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 import app.qingjian.inputmethod.translate.QuickTranslate
 import app.qingjian.inputmethod.verification.Presenter
@@ -234,12 +235,13 @@ class QingjianInputMethodService :
             onBottomAction = ::onBottomAction,
             floating = target != null,
         )
+        val toolboxPage = this.panel?.toolboxPage ?: 0
         this.panel = panel
         window.window?.let(panel::styleNavigationBar)
         panel.view.post { if (this.panel === panel) verification.refresh() }
         showKeyboard()
         showSideItems(emptyList())
-        reopenPanel?.let(panel::open)
+        reopenPanel?.let { panel.open(it, toolboxPage = toolboxPage) }
         reopenPanel = null
         game.wrap(target, settings, gameSettings, panel.view)?.let { frame ->
             neon = null
@@ -635,9 +637,9 @@ class QingjianInputMethodService :
         return super.onKeyUp(keyCode, event)
     }
 
-    override fun openSettings() {
+    override fun openSettings(page: Class<out PageActivity>?) {
         startActivity(
-            Intent(this, MainActivity::class.java)
+            Intent(this, page ?: MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )
     }
@@ -735,7 +737,7 @@ class QingjianInputMethodService :
 
     override fun editClip(index: Int, text: String) = editors.editClip(index, text)
 
-    private fun toggleTranslate() = editors.toggleTranslate()
+    override fun toggleTranslate() = editors.toggleTranslate()
 
     private fun closeEditor() {
         if (::editors.isInitialized) editors.close()

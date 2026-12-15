@@ -73,6 +73,7 @@ class InputPanel(
         private set
 
     private var panelView: View? = null
+    val toolboxPage: Int get() = (panelView as? FunctionPanel)?.page ?: 0
 
     private fun refreshSuggestions() {
         val shown = bar.acceptsSuggestions && inlineSuggestions.hasSuggestions
@@ -210,11 +211,11 @@ class InputPanel(
     }
 
     /** 打开 [kind]；拆词要带上那段文字 [text]。 */
-    fun open(kind: PanelKind, text: String = "") {
+    fun open(kind: PanelKind, text: String = "", toolboxPage: Int = 0) {
         close()
         val header = bar.barHeight
         val panel = when (kind) {
-            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, ::toggleHand)
+            PanelKind.FUNCTIONS -> FunctionPanel(context, palette, actions, header, settings, toolboxPage, ::toggleHand)
             PanelKind.KEYBOARDS -> {
                 val current = Settings.readLayout(Settings.preferences(context))
                 KeyboardPickerPanel(context, palette, actions, header, current)

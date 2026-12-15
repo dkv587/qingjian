@@ -48,8 +48,9 @@ abstract class PanelView(
     /** 这根手指在横滑。 */
     private var swiping = false
 
-    /** 横滑松手前往左甩了一下。 */
-    private var flungLeft = false
+    /** 横滑松手的水平速度，向右为正。 */
+    protected var swipeVelocityX = 0f
+        private set
 
     protected fun scrollable(horizontal: Boolean, contains: (Float, Float) -> Boolean): ScrollState {
         val state = ScrollState(context)
@@ -63,7 +64,7 @@ abstract class PanelView(
             dragging = scrollables.firstOrNull { it.contains(e.x, e.y) }
             undecided = true
             swiping = false
-            flungLeft = false
+            swipeVelocityX = 0f
             return true
         }
 
@@ -86,7 +87,7 @@ abstract class PanelView(
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
             if (swiping) {
-                flungLeft = vx < -ink.dp(FLING_DP) && abs(vx) > abs(vy)
+                swipeVelocityX = if (abs(vx) > abs(vy)) vx else 0f
                 return true
             }
             val target = dragging ?: return false
@@ -145,7 +146,7 @@ abstract class PanelView(
         val action = event.actionMasked
         if (swiping && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
             swiping = false
-            onSwipeEnd(flungLeft, cancelled = action == MotionEvent.ACTION_CANCEL)
+            onSwipeEnd(swipeVelocityX < -ink.dp(FLING_DP), cancelled = action == MotionEvent.ACTION_CANCEL)
             invalidate()
         }
         return handled
