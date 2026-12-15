@@ -10,13 +10,15 @@ internal class ToolbarLayout(
     edge: Float,
     private val count: Int,
 ) {
-    val left = edge
-    val right = width - edge
-    private val space = (right - left).coerceAtLeast(0f)
+    private val space = (width - 2 * edge).coerceAtLeast(0f)
     // 小窗里减少同屏数量，避免把圆钮和触摸范围一起挤小。
     private val capacity = (space / (38f * density)).toInt().coerceIn(1, 5)
-    private val slot = if (count < capacity) minOf(46f * density, space / count.coerceAtLeast(1)) else space / capacity
-    private val start = if (count < capacity) right - slot * count else left
+    // 32 dp 圆钮之间最多留 10 dp。满排居中，少量工具仍靠右；裁剪和点击都限在这一排内。
+    private val visible = minOf(count, capacity)
+    private val slot = minOf(42f * density, space / visible.coerceAtLeast(1))
+    private val span = slot * visible
+    val left = if (count < capacity) width - edge - span else (width - span) / 2f
+    val right = left + span
     val diameter = minOf(32f * density, (slot - 4f * density).coerceAtLeast(0f))
     val maxOffset = (count - capacity).coerceAtLeast(0) * slot
 
@@ -25,10 +27,10 @@ internal class ToolbarLayout(
         return (offset.coerceIn(0f, maxOffset) / slot).roundToInt() * slot
     }
 
-    fun center(index: Int, offset: Float) = start + (index + 0.5f) * slot - offset
+    fun center(index: Int, offset: Float) = left + (index + 0.5f) * slot - offset
 
     fun indexAt(x: Float, offset: Float): Int? {
-        if (x < start || x >= right || slot == 0f) return null
-        return ((x - start + offset) / slot).toInt().takeIf { it in 0 until count }
+        if (x < left || x >= right || slot == 0f) return null
+        return ((x - left + offset) / slot).toInt().takeIf { it in 0 until count }
     }
 }

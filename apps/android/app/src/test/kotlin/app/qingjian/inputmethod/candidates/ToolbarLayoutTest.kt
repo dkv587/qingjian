@@ -9,11 +9,24 @@ import org.junit.Test
 class ToolbarLayoutTest {
     @Test fun sparseToolsStayBesideHideAndLeaveBlankSpaceInert() {
         val row = ToolbarLayout(360, 1f, 62f, 2)
-        assertEquals(275f, row.center(1, 0f), 0.01f)
+        assertEquals(277f, row.center(1, 0f), 0.01f)
+        assertEquals(42f, row.center(1, 0f) - row.center(0, 0f), 0.01f)
         assertNull(row.indexAt(150f, 0f))
         assertEquals(0, row.indexAt(row.center(0, 0f), 0f))
         assertEquals(0f, row.maxOffset, 0f)
         assertNull(ToolbarLayout(360, 1f, 62f, 0).indexAt(180f, 0f))
+    }
+
+    @Test fun fullRowStaysCenteredAndClipsNeighboringTools() {
+        for (width in listOf(360, 720)) {
+            val row = ToolbarLayout(width, 1f, 62f, 8)
+            assertEquals(32f, row.diameter, 0f)
+            assertEquals(10f, row.center(1, 0f) - row.center(0, 0f) - row.diameter, 0.01f)
+            assertEquals(width / 2f, row.center(2, 0f), 0.01f)
+            assertEquals(width / 2f, row.center(5, row.maxOffset), 0.01f)
+            assertNull(row.indexAt(row.center(5, 0f), 0f))
+            assertNull(row.indexAt(row.center(2, row.maxOffset), row.maxOffset))
+        }
     }
 
     @Test fun toolCentersAndTouchTargetsAgreeAfterScrolling() {
@@ -33,8 +46,8 @@ class ToolbarLayoutTest {
 
     @Test fun partialSwipesSettleOnWholeButtons() {
         val row = ToolbarLayout(360, 1f, 62f, 8)
-        assertEquals(0f, row.snapped(22f), 0.01f)
-        assertEquals(47.2f, row.snapped(25f), 0.01f)
+        assertEquals(0f, row.snapped(20f), 0.01f)
+        assertEquals(42f, row.snapped(22f), 0.01f)
         assertEquals(row.maxOffset, row.snapped(400f), 0.01f)
         assertEquals(0f, ToolbarLayout(0, 1f, 62f, 8).snapped(1f), 0f)
     }
