@@ -178,6 +178,7 @@ tasks.named("preBuild") {
 }
 
 dependencies {
+    implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("androidx.autofill:autofill:1.3.0")
     implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")
@@ -228,8 +229,8 @@ val speechRuntime = verifiedDownload(
 dependencies.add("implementation", files(speechRuntime))
 
 val model = verifiedDownload(
-    "fetchSpeechModel", "$releases/asr-models/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23.tar.bz2",
-    "2cbd71b640d9c37d3784f29367333a4577b0398b62e9deeed418170b081cba8b",
+    "fetchSpeechModel", "$releases/asr-models/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01.tar.bz2",
+    "b3b309f7ce4a737195fcc6963ea19b0653a7d3401580af5ae0d3e284cbb71f0b",
 )
 val ort = "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.24.3"
 val licenses = listOf(
@@ -253,7 +254,7 @@ tasks.register<Sync>("stageVoice") {
     from(tarTree(resources.bzip2(files(model).singleFile))) {
         include("*/tokens.txt", "*/*.int8.onnx")
         includeEmptyDirs = false
-        eachFile { path = name.substringBefore("-epoch") }
+        eachFile { path = name }
     }
     from("src/main/voice/NOTICE.txt") { into("licenses") }
     licenses.forEach { source ->

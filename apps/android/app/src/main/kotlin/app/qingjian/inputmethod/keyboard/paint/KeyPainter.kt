@@ -13,6 +13,7 @@ import app.qingjian.inputmethod.keyboard.layout.KeySlot
 import app.qingjian.inputmethod.keyboard.layout.KeyboardMetrics
 import app.qingjian.inputmethod.keyboard.layout.LetterKeyStyle
 import app.qingjian.inputmethod.panel.base.PanelIcons
+import app.qingjian.inputmethod.panel.base.VoiceIcon
 import app.qingjian.inputmethod.theme.Palette
 
 /** 画键与按键气泡。 */
@@ -25,6 +26,9 @@ class KeyPainter(
     private val mist: Boolean,
 ) {
     var composing = false
+    var voiceHoldSpace = false
+    var voiceFinish = false
+    private val finishLabel = context.getString(R.string.voice_finish_now)
     private val confirm = context.getString(R.string.mist_confirm)
     private val newline = context.getString(R.string.mist_enter)
     private val pinyin = context.getString(R.string.mist_pinyin)
@@ -95,6 +99,18 @@ class KeyPainter(
         ink.color = labelColor
         val label = label(key)
         when {
+            key is Key.Space -> {
+                val x = bounds.centerX()
+                val y = bounds.centerY()
+                when {
+                    voiceFinish -> fitted(canvas, finishLabel, 13f, palette.gloss, x, y, bounds.width() * 0.9f)
+                    voiceHoldSpace -> VoiceIcon.draw(
+                        canvas, ink, x, y, minOf(24 * density, bounds.height() * 0.6f, bounds.width() * 0.56f), palette.text,
+                    )
+                    else -> fitted(canvas, label, 13f, palette.gloss, x, y, bounds.width() * 0.9f)
+                }
+                if (layout != null) key.flick?.let { letters.drawHint(canvas, bounds, layout, it) }
+            }
             label.isEmpty() ->
                 KeyIcons.draw(canvas, key, bounds.centerX(), bounds.centerY(), 24 * density, ink, shift)
 
@@ -139,10 +155,9 @@ class KeyPainter(
                     is Key.Letter -> 22f
                     is Key.Zhuyin -> 20f
                     is Key.Text -> 20f
-                    is Key.Space -> 13f
                     else -> 15f
                 }
-                text(canvas, label, size, if (key is Key.Space) palette.faint else ink.color, bounds.centerX(), bounds.centerY())
+                text(canvas, label, size, ink.color, bounds.centerX(), bounds.centerY())
             }
         }
     }

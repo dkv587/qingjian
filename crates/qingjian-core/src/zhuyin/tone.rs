@@ -16,6 +16,21 @@ type Table = HashMap<char, (Vec<(&'static str, u8)>, (&'static str, u8))>;
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| parse(include_str!("../../data/tones.tsv")));
 
+/// 按最常见的读音和声调找同音字。仅在启用听写增强纠错时建反查表。
+pub(crate) fn homophones(ch: char) -> &'static [char] {
+    static GROUPS: LazyLock<HashMap<(&'static str, u8), Vec<char>>> = LazyLock::new(|| {
+        let mut groups = HashMap::new();
+        for (&c, (_, reading)) in TABLE.iter() {
+            groups.entry(*reading).or_insert_with(Vec::new).push(c);
+        }
+        groups
+    });
+    TABLE
+        .get(&ch)
+        .and_then(|(_, reading)| GROUPS.get(reading))
+        .map_or(&[], Vec::as_slice)
+}
+
 fn parse(source: &'static str) -> Table {
     let mut table = Table::new();
     for line in source.lines() {

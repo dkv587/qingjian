@@ -145,6 +145,8 @@ class CandidateGrid(
     private fun drawHeader(canvas: Canvas) {
         val cy = switch.centerY()
         val pad = ink.dp(7f)
+        ink.icon(canvas, Icon.COLLAPSE, width - ink.dp(31f), cy, 22f, palette.text)
+        if (actions.english) return
         val marks = buildString { for (code in prefix) append(STROKES[KEYS.indexOf(code)]) }
         val markWidth = ink.measure(marks, 13f).coerceAtMost(width / 2f)
         val end = width - pad - markWidth
@@ -161,7 +163,6 @@ class CandidateGrid(
             val cx = switch.left + switch.width() * (i + 0.5f) / 2
             ink.text(canvas, label, 12f, palette.text, cx, cy, bold = (i == 1) == singleChars)
         }
-        ink.icon(canvas, Icon.COLLAPSE, width - ink.dp(31f), cy, 22f, palette.text)
     }
 
     private fun drawRail(canvas: Canvas) {
@@ -222,10 +223,9 @@ class CandidateGrid(
         val room = (maxWidth - icon).coerceAtLeast(1f)
         val text = TextUtils.ellipsize(candidate.text, wordPaint, room, TextUtils.TruncateAt.END).toString()
         wordPaint.color = color
-        wordPaint.withCandidateStyle(text) {
-            val baseline = y - (wordPaint.descent() + wordPaint.ascent()) / 2
-            canvas.drawText(text, cx + icon / 2, baseline, wordPaint)
-        }
+        // 展开后多行候选使用系统常规字重，省去候选条的额外描边。
+        val baseline = y - (wordPaint.descent() + wordPaint.ascent()) / 2
+        canvas.drawText(text, cx + icon / 2, baseline, wordPaint)
         if (candidate.cloud) {
             val shown = minOf(wordPaint.measureText(candidate.text), room)
             ink.icon(canvas, Icon.CLOUD, cx - shown / 2 - ink.dp(2f), y, cloudDp, palette.cloud)
@@ -246,7 +246,7 @@ class CandidateGrid(
         when {
             y < headerHeight -> when {
                 x >= width - ink.dp(52f) -> actions.closePanel()
-                x in switch.left..switch.right && y >= switch.top - ink.dp(6f) ->
+                !actions.english && x in switch.left..switch.right && y >= switch.top - ink.dp(6f) ->
                     if ((x >= switch.centerX()) != singleChars) actions.toggleSingleChars()
             }
             rail.contains(x, y) -> {

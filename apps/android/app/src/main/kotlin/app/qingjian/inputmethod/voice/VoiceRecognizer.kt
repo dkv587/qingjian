@@ -31,6 +31,9 @@ interface VoiceRecognizer {
         /** 出错，给用户看的一句话；之后不再回调。 */
         fun onError(message: String)
 
+        /** 收到首帧，安静环境也会通知。 */
+        fun onReady()
+
         /** 音量，0 到 1，画话筒的波动用。 */
         fun onLevel(level: Float)
     }

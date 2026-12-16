@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod
 
 import android.app.Application
+import app.qingjian.inputmethod.voice.SpeechTransfer
 import app.qingjian.inputmethod.core.AppLog
 import app.qingjian.inputmethod.settings.PrivacyMode
 
@@ -10,5 +11,6 @@ class QingjianApp : Application() {
         super.onCreate()
         PrivacyMode.init(this)
         AppLog.init(this)
+        SpeechTransfer.cleanInterrupted(this)
     }
 }

@@ -49,6 +49,7 @@ object SearchIndex {
         ) + page(
             CandidatesActivity::class.java, R.string.page_candidates,
             R.string.follow_ups_title to R.string.follow_ups_note,
+            R.string.highlight_first_follow_up_title to R.string.highlight_first_follow_up_note,
             R.string.english_in_chinese_title to R.string.english_in_chinese_note,
             R.string.english_max_title to R.string.english_max_note,
             R.string.english_position_title to R.string.english_position_note,
@@ -122,6 +123,8 @@ object SearchIndex {
         ) + page(
             VoiceSettingsActivity::class.java, R.string.page_voice,
             R.string.voice_provider to R.string.voice_provider_local,
+            R.string.voice_correction to R.string.voice_correction_note,
+            R.string.voice_terms to R.string.voice_terms_note,
             R.string.voice_resource to null,
             R.string.voice_key to null,
         ) + page(

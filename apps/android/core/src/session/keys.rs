@@ -7,8 +7,35 @@ use crate::frame::{Frame, FrameCandidate};
 const UNDO_LABEL: &str = "撤销";
 
 impl Session {
+    /// 英文已在输入框中，候选只供点选替换，不占用拼音行，也不进入退格、回车和切换语言的组句路径。
+    pub fn suggest_english(&mut self, typed: &str) -> Frame {
+        let empty = self.refresh(String::new());
+        if !self.engine.english_mode()
+            || self.kana.is_some()
+            || !self.engine.composition().is_empty()
+        {
+            return empty;
+        }
+        self.candidates = self.engine.english_completions(typed);
+        self.candidates.items.truncate(Frame::MAX_CANDIDATES);
+        self.engine.annotate(&mut self.candidates);
+        self.frame(String::new())
+    }
+
+    /// 用户已在应用里直接敲过字母，选词是原位替换，不能按连续选词再补一个空格。
+    fn prepare_replacement(&mut self) {
+        if self.engine.english_mode() && self.engine.composition().is_empty() {
+            self.engine.break_chain();
+        }
+    }
+
     /// 不在组句时按光标前的文字给补全（「用户名@」之后的邮箱后缀、刚打完的算式的结果），放进帧的候选；组句中不动。
     pub fn complete(&mut self, before_cursor: &str) -> Frame {
+        self.complete_at_cursor(before_cursor, false)
+    }
+
+    /// 只有键盘主动发起退格且输入框回报光标后退，才根据剩余文字重新联想。
+    pub fn complete_at_cursor(&mut self, before_cursor: &str, deleted: bool) -> Frame {
         if !self.engine.composition().is_empty()
             || self.kana.as_ref().is_some_and(|kana| !kana.is_empty())
         {
@@ -26,7 +53,11 @@ impl Session {
         if let Some(name) = after_contact.filter(|name| before_cursor.ends_with(name.as_str())) {
             self.offer_contact(&name, &mut frame);
         }
-        if let Some(text) = after_commit.filter(|text| before_cursor.ends_with(text.as_str())) {
+        if deleted && after_commit.is_some() {
+            self.refresh_follow_ups(before_cursor, &mut frame);
+        } else if let Some(text) =
+            after_commit.filter(|text| before_cursor.ends_with(text.as_str()))
+        {
             self.offer_follow_ups(&text, &mut frame);
         }
         let mut labels = Vec::new();
@@ -107,6 +138,7 @@ impl Session {
         let Some(candidate) = self.candidates.items.get(index).cloned() else {
             return self.refresh(String::new());
         };
+        self.prepare_replacement();
         let commit = self.engine.commit(&candidate);
         let mut frame = self.refresh(commit.clone());
         if self.engine.is_contact(&candidate.text) {
@@ -119,6 +151,7 @@ impl Session {
 
     /// 上屏第 `index` 个候选的第 `sense` 条译文；学习与拼音消耗同选了这个候选。没有那条译文就不动。
     pub fn select_translation(&mut self, index: usize, sense: usize) -> Frame {
+        self.prepare_replacement();
         let commit = self
             .candidates
             .items
@@ -193,9 +226,11 @@ impl Session {
         frame
     }
 
-    /// 候选条上放着上屏名字后的电话邮箱、上屏后的联想词、或清空后的「撤销」：删除键、重输键先只收起它们，不动输入框里的字。
-    pub fn has_offer(&self) -> bool {
-        self.after_contact.is_some() || self.after_commit.is_some() || self.cleared.is_some()
+    /// 电话邮箱和清空撤销优先收起。普通联想仅「重输」收起，退格直接交给输入框。
+    pub fn should_dismiss_offer(&self, retype: bool) -> bool {
+        self.after_contact.is_some()
+            || self.cleared.is_some()
+            || (retype && self.after_commit.is_some())
     }
 
     fn offer_undo(&mut self, text: String, frame: &mut Frame) {

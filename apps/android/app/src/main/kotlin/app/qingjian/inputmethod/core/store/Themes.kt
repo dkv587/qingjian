@@ -30,12 +30,19 @@ object Themes {
         previews.getOrPut("$id/$dark/$scale/$textScale") {
             val bytes = runCatching { Native.themePreview(id, dark, scale, textScale) }.getOrNull()
                 ?: return@getOrPut null
-            val header = ByteBuffer.wrap(bytes, 0, 8)
-            val width = header.int
-            val height = header.int
-            if (width <= 0 || height <= 0) return@getOrPut null
+            if (bytes.size < 8) return@getOrPut null
+            val data = ByteBuffer.wrap(bytes)
+            val width = data.int
+            val height = data.int
+            if (width <= 0 || height <= 0 || width.toLong() * height * 4 != data.remaining().toLong()) {
+                return@getOrPut null
+            }
+            // Android 9 从带偏移的数组复制位图时可能崩溃。跳过尺寸头，用零偏移的直接缓冲区。
+            val pixels = ByteBuffer.allocateDirect(data.remaining())
+            pixels.put(data)
+            pixels.flip()
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                copyPixelsFromBuffer(ByteBuffer.wrap(bytes, 8, bytes.size - 8))
+                copyPixelsFromBuffer(pixels)
             }
         }
 }

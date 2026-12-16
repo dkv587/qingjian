@@ -21,6 +21,11 @@ impl Engine {
         self.punctuation.note_committed(text);
         self.note_text(text);
         self.chain.reset();
+        self.voice_output(text)
+    }
+
+    /// 仅转换听写的输出字形，供撤销纠错时恢复原文。
+    pub fn voice_output(&self, text: &str) -> String {
         self.traditional.convert(text)
     }
 }

@@ -4,4 +4,6 @@
     <string name="grid_phonetic">拼</string>
     <string name="grid_stroke">笔</string>
     <string name="grid_empty">没有匹配的候选</string>
+    <string name="highlight_first_follow_up_title">高亮首个联想词</string>
+    <string name="highlight_first_follow_up_note">选词上屏后，用底色突出第一个联想词，不影响拼音首选和联想排序</string>
 </resources>

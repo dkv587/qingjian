@@ -105,7 +105,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun cleared(text: String): Frame = Frame.parse(Native.cleared(handle, text))
 
-    fun hasOffer(): Boolean = ready && Native.hasOffer(handle)
+    fun shouldDismissOffer(retype: Boolean): Boolean = ready && Native.shouldDismissOffer(handle, retype)
 
     fun setNineKey(on: Boolean, fourteen: Boolean): Frame = Frame.parse(Native.setNineKey(handle, on, fourteen))
 
@@ -219,7 +219,9 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     fun space(): Frame = Frame.parse(Native.space(handle))
 
     /** 光标前是「用户名@」时，帧的候选是常见邮箱域名，选中上屏剩下的那截；别的情况是空帧。 */
-    fun complete(beforeCursor: String): Frame = Frame.parse(Native.complete(handle, beforeCursor))
+    fun complete(beforeCursor: String, deleted: Boolean): Frame = Frame.parse(Native.complete(handle, beforeCursor, deleted))
+
+    fun suggestEnglish(typed: String): Frame = Frame.parse(Native.suggestEnglish(handle, typed))
 
     /** 算式里按了 [c]：要交给 [push] 的字符（× ÷ 换成 Core 认的 * /）；不是算式字符为 null。按 Core 的规则，不要句柄。 */
     fun expressionChar(c: Char): Char? = Native.expressionChar(c).takeIf { it != '\u0000' }
@@ -257,6 +259,8 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     /** 识别出的一段文字上屏：Core 转繁体、记输入历史与统计。 */
     fun commitVoice(text: String): Frame = Frame.parse(Native.commitVoice(handle, text))
+
+    fun voiceOutput(text: String): String? = Native.voiceOutput(handle, text)
 
     /**
      * 按「语音识别」设置换识别方，null 或没配好是不用。同一份配置不重交，只记摘要，不留密钥明文。

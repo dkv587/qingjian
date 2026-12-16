@@ -24,15 +24,34 @@ impl Session {
             return;
         }
         let words = self.engine.follow_ups(FOLLOW_UP_COUNT);
+        self.show_follow_ups(committed, words, frame);
+    }
+
+    fn show_follow_ups(&mut self, committed: &str, words: Vec<String>, frame: &mut Frame) {
         if words.is_empty() {
             return;
         }
         self.follow_up_at = Some(self.completions.len());
         for word in words {
-            frame.candidates.push(FrameCandidate::plain(&word));
+            frame.candidates.push(FrameCandidate {
+                follow_up: true,
+                ..FrameCandidate::plain(&word)
+            });
             self.completions.push((0, word));
         }
         self.after_commit = Some(committed.to_owned());
+    }
+
+    /// 仅在本轮已有普通联想时调用。退格不会触发云请求、重写输入框或记作一次选词。
+    pub(super) fn refresh_follow_ups(&mut self, before: &str, frame: &mut Frame) {
+        if self.follow_ups
+            && !self.tools_open
+            && self.kana.is_none()
+            && let Some((suffix, words)) =
+                self.engine.follow_ups_after_delete(before, FOLLOW_UP_COUNT)
+        {
+            self.show_follow_ups(&suffix, words, frame);
+        }
     }
 
     /// 点了联想词 `word`：上屏并记学习，接着给它后面的联想。

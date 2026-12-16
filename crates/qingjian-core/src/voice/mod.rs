@@ -3,8 +3,12 @@
 //! 系统自带的识别（Android `SpeechRecognizer`、iOS `SFSpeechRecognizer`）留在各平台壳里；
 //! 不论哪种方式，识别出的文字都经 [`crate::Engine::commit_voice`] 上屏。设计见 `docs/design/voice-and-swipe.md`。
 
+mod correction;
 mod event;
+mod format;
 mod transcriber;
 
+pub use correction::{correct_dictation, valid_dictation_vocabulary};
 pub use event::TranscriptEvent;
+pub use format::DictationOptions;
 pub use transcriber::{NoTranscriber, Transcriber};

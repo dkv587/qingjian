@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.settings.widget
 
 import android.app.Activity
+import android.graphics.Rect
 import android.os.Build
 import android.text.InputType
 import android.view.Gravity
@@ -9,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -33,6 +35,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
     private val card = LinearLayout(activity)
     private var backCallback: Any? = null
     private var closing = false
+    private var legacyLayout: ViewTreeObserver.OnGlobalLayoutListener? = null
 
     /** 收起时调（点了按钮、点了外面、返回手势都算）。 */
     private var onClosed: (() -> Unit)? = null
@@ -77,6 +80,22 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
             }
         }
         (activity.window.decorView as ViewGroup).addView(root, MATCH_PARENT, MATCH_PARENT)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // 浮层直接放在 DecorView 上，旧系统只缩内容区，需要按实际可见窗口避让键盘。
+            val visible = Rect()
+            val location = IntArray(2)
+            legacyLayout = ViewTreeObserver.OnGlobalLayoutListener {
+                root.getWindowVisibleDisplayFrame(visible)
+                root.getLocationOnScreen(location)
+                val inset = (location[1] + root.height - visible.bottom).coerceAtLeast(0)
+                val params = card.layoutParams as FrameLayout.LayoutParams
+                val bottom = inset + ui.dp(BOTTOM_GAP_DP)
+                if (params.bottomMargin != bottom) {
+                    params.bottomMargin = bottom
+                    card.requestLayout()
+                }
+            }.also { root.viewTreeObserver.addOnGlobalLayoutListener(it) }
+        }
         root.requestApplyInsets()
         root.requestFocus()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -95,6 +114,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
     fun close() {
         if (closing) return
         closing = true
+        legacyLayout?.let { root.viewTreeObserver.removeOnGlobalLayoutListener(it) }
         activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             (backCallback as? OnBackInvokedCallback)?.let(activity.onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
@@ -262,6 +282,16 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
                 onConfirm()
             }
             sheet.show(title, note, null, sheet.buttons(sheet.cancel(), go))
+        }
+
+        fun message(activity: Activity, ui: SettingsWidgets, title: String, message: String) {
+            val sheet = Sheet(activity, ui)
+            val body = ui.text(message, 16f, ui.colors.text).apply {
+                setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8))
+                setTextIsSelectable(true)
+            }
+            val done = sheet.pill(activity.getString(android.R.string.ok), ui.colors.brand, ui.colors.onBrand) { sheet.close() }
+            sheet.show(title, null, sheet.list(listOf(body)), sheet.buttons(done))
         }
 
         /** 动作列表：每项一行居中，[danger] 里的下标用红字；点一项收起再做。 */

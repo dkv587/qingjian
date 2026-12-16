@@ -1,0 +1,26 @@
+<resources>
+    <string name="voice_proofread">离线校对</string>
+    <string name="voice_correction">智能纠错</string>
+    <string name="voice_correction_note">说完后在手机上校对常见错词和同音字。保留数字、英文和标点。</string>
+    <string name="voice_strength">纠错强度</string>
+    <string name="voice_strength_note">保守只改明确错词。标准结合前后文，增强会尝试更多替换，也更容易误改。</string>
+    <string name="voice_gentle">保守</string>
+    <string name="voice_standard">标准</string>
+    <string name="voice_strong">增强</string>
+    <string name="voice_terms">自定义词汇</string>
+    <string name="voice_terms_note">保护人名和专有词，也可以指定常听错的词怎么改。</string>
+    <string name="voice_terms_help">用逗号分隔。单写词语可防止被改，写「错词=正词」可指定替换。清空后保存即可删除。</string>
+    <string name="voice_terms_hint">张宁，清减=青简</string>
+    <string name="voice_terms_invalid">最多 64 条，每个词用 2–20 个汉字，不能重复或包含数字和时间、金额单位。</string>
+    <string name="voice_try">试试纠错</string>
+    <string name="voice_try_note">输入一句识别结果，看看当前设置会怎么改。</string>
+    <string name="voice_example">我以经到了，明天在说吧</string>
+    <string name="voice_check">校对</string>
+    <string name="voice_check_failed">暂时无法校对，请稍后重试</string>
+    <string name="voice_unchanged">保留原文</string>
+    <string name="voice_result">校对结果</string>
+    <string name="voice_comparison">原文　%1$s\n\n校对　%2$s</string>
+    <string name="voice_proofread_footer">使用内置语言模型，无需下载。直接发送、收起键盘或提前采用预览时保留原文。</string>
+    <string name="voice_corrected">已纠错，点此恢复原文</string>
+    <string name="voice_undo_expired">文字或光标已变化，未撤销</string>
+</resources>

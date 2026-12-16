@@ -1,230 +1,237 @@
+//! 听写时覆盖按键。按住空格滑入弧形按钮，在抬手处决定撤回或执行输入框动作。
+
 package app.qingjian.inputmethod.panel
 
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.ColorUtils
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.Haptics
 import app.qingjian.inputmethod.panel.base.Ink
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
+import app.qingjian.inputmethod.panel.base.VoiceIcon
 import app.qingjian.inputmethod.theme.Palette
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.hypot
 
-/**
- * 说话时盖住候选条与键盘的面板：底板上一团主题色的光，上方一条细波形，中间一段弧，
- * 左边「撤回输入」、右边是输入框的回车动作（发送、搜索…），下面一行提示、一个圆钮，最底一排 ⌄ 与回键盘。
- * 按着空格说时手指滑到哪块上松手就是哪个（[track]）；点按进来的各块都能点。听出来的字不在这里，直接进输入框。
- * 只管画与点，状态由 [app.qingjian.inputmethod.voice.VoiceInput] 推过来。
- */
 @SuppressLint("ViewConstructor")
 class VoicePanel(
     context: Context,
     private val palette: Palette,
-    /** 右边那块弧上的字：输入框的回车动作，没有动作时是「完成」。 */
     private val actionLabel: String,
     private val actions: Actions,
+    private val header: Float,
+    private val revealKeys: (Boolean) -> Unit,
+    private val hitsSpace: (Float, Float) -> Boolean,
 ) : View(context) {
     interface Actions {
-        /** 撤回：这一段不要了。 */
         fun onCancel()
-
-        /** 说完了；[act] 是点了右边那块（上屏后执行回车动作），[hide] 是 ⌄（上屏后收起键盘）。 */
         fun onFinish(act: Boolean, hide: Boolean)
+        fun acceptPreview()
     }
 
-    /** 按着空格说时手指停在哪块上。 */
     enum class Target { NONE, CANCEL, ACTION }
 
     private val ink = Ink(palette, resources.displayMetrics.density)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
-    private val location = IntArray(2)
+    private val backdrop = Paint()
+    private val base = Path()
+    private val arc = RectF()
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val danger = if (palette.dark) 0xFFFF7878.toInt() else 0xFFCD302A.toInt()
+    private val selectedSurface = if (palette.dark) ColorUtils.blendARGB(palette.surface, palette.text, 0.09f) else palette.surface
+    private val actionColor = run {
+        var color = palette.brand
+        // 亮色主题上的浅色品牌色、暗色主题上的深色品牌色都会让提示难读。
+        repeat(5) {
+            if (ColorUtils.calculateContrast(color, selectedSurface or 0xff000000.toInt()) < 3.5) {
+                color = ColorUtils.blendARGB(color, palette.text, 0.15f)
+            }
+        }
+        color
+    }
+    private val neutral = ColorUtils.blendARGB(palette.board, palette.text, if (palette.dark) 0.13f else 0.045f)
+    private val levels = FloatArray(25)
+    private lateinit var pads: VoicePads
+    private val undo = context.getString(R.string.voice_undo)
+    private val undoHint = context.getString(R.string.voice_release_cancel)
+    private val actionHint = if (actionLabel == context.getString(R.string.voice_done)) {
+        context.getString(R.string.voice_release_done)
+    } else context.getString(R.string.voice_release_action, actionLabel)
+    private val release = context.getString(R.string.voice_release)
+    private val listenLabel = context.getString(R.string.voice_listening)
+    private val localTap = context.getString(R.string.voice_local_tap)
+    private val tap = context.getString(R.string.voice_tap)
+    private val processing = context.getString(R.string.voice_processing)
 
-    /** 按着空格说（松手结束）；否则是点按进来的。 */
     var holding = false
-        set(value) {
-            field = value
-            invalidate()
-        }
-
-    /** 说完了，等最终结果。 */
-    var recognizing = false
-        set(value) {
-            field = value
-            invalidate()
-        }
-
+    var offline = false
     var target = Target.NONE
         private set
+    private val preparing = context.getString(R.string.voice_preparing)
+    private var listening = false
+    private var waitingForSpeech = true
+    private var recognizing = false
+    private var canAccept = false
 
-    /** 最近的音量，新的在末尾；波形从右往左流。 */
-    private val levels = FloatArray(BARS)
-
-    init {
-        setBackgroundColor(palette.board)
-    }
-
-    /** 新到一截录音的音量（0 到 1）：波形往左挪一格。 */
-    fun addLevel(level: Float) {
-        System.arraycopy(levels, 1, levels, 0, BARS - 1)
-        levels[BARS - 1] = level.coerceIn(0f, 1f)
+    fun ready() {
+        if (recognizing || listening) return
+        listening = true
+        if (holding) Haptics.tap(context)
         invalidate()
     }
 
-    /** 按着空格的手指挪到了屏幕上 ([screenX], [screenY])：落在哪块弧上就亮哪块。 */
-    fun track(screenX: Float, screenY: Float) {
-        getLocationOnScreen(location)
-        val next = targetAt(screenX - location[0], screenY - location[1])
+    fun addLevel(level: Float) {
+        if (recognizing) return
+        System.arraycopy(levels, 1, levels, 0, levels.lastIndex)
+        levels[levels.lastIndex] = level.coerceIn(0f, 1f)
+        if (level > 0.12f) waitingForSpeech = false
+        invalidate()
+    }
+
+    fun showProgress(allowPreview: Boolean) {
+        recognizing = true
+        canAccept = allowPreview
+        revealKeys(allowPreview)
+        invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w <= 0 || h <= 0) return
+        pads = VoicePads(w.toFloat(), h.toFloat())
+        arc.set(pads.center - pads.radius, pads.top, pads.center + pads.radius, pads.top + 2 * pads.radius)
+        backdrop.shader = LinearGradient(
+            0f, h * 0.26f, 0f, h * 0.89f, palette.board, palette.surface, Shader.TileMode.CLAMP,
+        )
+        base.reset()
+        base.moveTo(0f, h * 0.87f)
+        base.quadTo(w / 2f, h * 0.61f, w.toFloat(), h * 0.87f)
+        base.lineTo(w.toFloat(), h.toFloat())
+        base.lineTo(0f, h.toFloat())
+        base.close()
+    }
+
+    private fun targetAt(x: Float, y: Float) = when {
+        !::pads.isInitialized || !pads.contains(x, y) -> Target.NONE
+        x < pads.center -> Target.CANCEL
+        else -> Target.ACTION
+    }
+
+    fun track(x: Float, y: Float) {
+        val next = targetAt(x, y)
         if (next == target) return
         target = next
         if (next != Target.NONE) Haptics.tap(context)
         invalidate()
     }
 
-    // 弧是一个大圆的顶上一段：圆心在面板下方，两块各占圆心角 [PAD_FROM, PAD_TO] 度（离正上方）
-    private val radius get() = width * 1.0f
-    private val arcTop get() = height * 0.5f
-    private val centreY get() = arcTop + radius
-    private val thickness get() = height * 0.18f
-
-    private fun targetAt(x: Float, y: Float): Target {
-        val distance = hypot(x - width / 2f, y - centreY)
-        if (distance < radius - thickness / 2 - ink.dp(24f) || distance > radius + thickness / 2 + ink.dp(40f)) return Target.NONE
-        // 离正上方的角度，左负右正
-        val angle = Math.toDegrees(atan2((x - width / 2f).toDouble(), (centreY - y).toDouble())).toFloat()
-        return when {
-            angle <= -PAD_FROM + 2 && angle >= -PAD_TO - 20 -> Target.CANCEL
-            angle >= PAD_FROM - 2 && angle <= PAD_TO + 20 -> Target.ACTION
-            else -> Target.NONE
-        }
-    }
-
-    var offline = false
-
-    private fun hint() = when {
-        recognizing -> "正在识别…"
-        !holding && offline -> context.getString(R.string.voice_local_tap)
-        !holding -> "说完点下面的话筒"
-        target == Target.CANCEL -> "松手撤回"
-        target == Target.ACTION -> "松手$actionLabel"
-        offline -> context.getString(R.string.voice_local_hold)
-        else -> "松手结束"
-    }
-
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        glow.shader = RadialGradient(
-            w / 2, h * 0.55f, w * 0.6f,
-            withAlpha(palette.brand, 0x38), withAlpha(palette.brand, 0),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, 0f, w, h, glow)
-
-        drawWave(canvas, h * 0.17f)
-        drawPad(canvas, Target.CANCEL, "撤回输入")
+        if (recognizing) {
+            ink.fill.color = palette.board
+            canvas.drawRect(0f, 0f, w, header, ink.fill)
+            ink.text(canvas, processing, 15f, palette.gloss, w / 2, header / 2)
+            return
+        }
+        if (!::pads.isInitialized) return
+        canvas.drawRect(0f, 0f, w, h, backdrop)
+        ink.fill.color = if (target == Target.NONE) palette.surface else ColorUtils.blendARGB(palette.surface, palette.board, 0.45f)
+        canvas.drawPath(base, ink.fill)
+        drawMeter(canvas, minOf(header / 2, h * 0.15f))
+        drawPad(canvas, Target.CANCEL, undo)
         drawPad(canvas, Target.ACTION, actionLabel)
-        ink.text(canvas, hint(), 13f, palette.gloss, w / 2, arcTop + thickness / 2 + h * 0.09f)
-
-        // 圆钮：按着说时是手指的位置提示，点按进来时是「说完了」
-        val buttonY = h * 0.8f
-        val buttonRadius = ink.dp(if (holding) 18f else 24f)
-        paint.style = Paint.Style.FILL
-        paint.color = palette.surface
-        canvas.drawCircle(w / 2, buttonY, buttonRadius, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = ink.dp(1.5f)
-        paint.color = withAlpha(palette.brand, 0x80)
-        canvas.drawCircle(w / 2, buttonY, buttonRadius, paint)
-        paint.style = Paint.Style.FILL
-        if (!holding) ink.icon(canvas, Icon.MIC, w / 2, buttonY, 22f, palette.brand)
-
-        val rowY = h - ink.dp(22f)
-        ink.icon(canvas, Icon.HIDE, ink.dp(40f), rowY, 22f, palette.gloss)
-        ink.icon(canvas, Icon.KEYBOARD, w - ink.dp(40f), rowY, 24f, palette.gloss)
+        val bottom = h * 0.9f
+        when {
+            !holding -> {
+                ink.icon(canvas, Icon.MIC, w / 2, bottom, 23f, palette.brand)
+                ink.icon(canvas, Icon.HIDE, w * 0.1f, bottom, 22f, palette.gloss)
+                ink.icon(canvas, Icon.KEYBOARD, w * 0.9f, bottom, 23f, palette.gloss)
+            }
+            target != Target.NONE -> VoiceIcon.draw(canvas, ink.fill, w / 2, bottom, ink.dp(24f), palette.gloss)
+            else -> ink.text(canvas, release, 15f, palette.gloss, w / 2, bottom)
+        }
     }
 
-    /** 弧上的一块：粗弧线当底，字沿弧摆正（转到这块中间的切线方向）。 */
-    private fun drawPad(canvas: Canvas, which: Target, label: String) {
-        val sign = if (which == Target.CANCEL) -1f else 1f
-        val active = target == which
-        val cx = width / 2f
-        rect.set(cx - radius, centreY - radius, cx + radius, centreY + radius)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = thickness
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.color = if (active) palette.brand else withAlpha(palette.functionalKey, 0xA0)
-        // drawArc 的角度从 3 点钟顺时针量；正上方是 -90
-        val start = if (sign < 0) -90f - PAD_TO else -90f + PAD_FROM
-        canvas.drawArc(rect, start, PAD_TO - PAD_FROM, false, paint)
-        paint.style = Paint.Style.FILL
-        paint.strokeCap = Paint.Cap.BUTT
-
-        val middle = sign * (PAD_FROM + PAD_TO) / 2
-        val radians = Math.toRadians(middle.toDouble())
-        val tx = cx + radius * Math.sin(radians).toFloat()
-        val ty = centreY - radius * Math.cos(radians).toFloat()
+    private fun drawPad(canvas: Canvas, which: Target, text: String) {
+        val cancel = which == Target.CANCEL
+        val selected = target == which
+        val sign = if (cancel) -1 else 1
+        val color = if (!selected) palette.text else if (cancel) danger else actionColor
+        stroke.strokeWidth = pads.thickness * if (selected) 1.1f else 1f
+        stroke.color = if (selected) selectedSurface else neutral
+        canvas.drawArc(arc, -90f + sign * pads.start, sign * (pads.end - pads.start), false, stroke)
+        val x = pads.center + sign * pads.labelOffset
+        val y = pads.labelY
+        val limit = width * 0.38f
         canvas.save()
-        canvas.rotate(middle, tx, ty)
-        ink.text(canvas, label, 16f, if (active) palette.onBrand else palette.text, tx, ty, bold = active)
+        canvas.rotate(sign * pads.angle, x, y)
+        ink.text(canvas, text, minOf(16f, pads.thickness / ink.density * 0.42f), color, x, y, maxWidth = limit)
+        if (selected) {
+            val hint = if (cancel) undoHint else actionHint
+            ink.text(canvas, hint, 13f, color, x, y - pads.thickness * 0.56f - ink.dp(15f), maxWidth = limit)
+        }
         canvas.restore()
     }
 
-    /** 一排细竖条，高度按最近的音量；等结果时压成一排点。 */
-    private fun drawWave(canvas: Canvas, cy: Float) {
-        val span = width * 0.42f
-        val left = (width - span) / 2
-        val step = span / BARS
-        val barWidth = ink.dp(3f)
-        val maxHalf = ink.dp(18f)
-        for (i in 0 until BARS) {
-            // 两头淡、中间浓
-            val edge = 1f - abs(i - (BARS - 1) / 2f) / BARS
-            val level = if (recognizing) 0f else levels[i]
-            val half = barWidth / 2 + (maxHalf - barWidth / 2) * level * edge
-            val x = left + step * (i + 0.5f)
-            paint.color = withAlpha(palette.brand, (140 + 115 * edge).toInt().coerceAtMost(255))
-            rect.set(x - barWidth / 2, cy - half, x + barWidth / 2, cy + half)
-            canvas.drawRoundRect(rect, barWidth / 2, barWidth / 2, paint)
+    private fun drawMeter(canvas: Canvas, cy: Float) {
+        val cx = width / 2f
+        val step = minOf(ink.dp(6.5f), width * 0.018f)
+        val radius = step * 0.255f
+        val middle = levels.size / 2
+        if (!listening) {
+            ink.text(canvas, preparing, 15f, palette.gloss, cx, cy)
+            return
+        }
+        val waiting = waitingForSpeech && holding
+        // 点按模式的操作提示单独放在波形下方，窄屏和英文下也不压到波形。
+        val gap = minOf(ink.measure(listenLabel, 15f), width - 16 * step) / 2 + 2.5f * step
+        if (waiting) {
+            ink.text(canvas, listenLabel, 15f, palette.gloss, cx, cy, maxWidth = width - 16 * step)
+        } else if (!holding) {
+            ink.text(canvas, if (offline) localTap else tap, 14f, palette.gloss, cx, height * 0.30f, maxWidth = width * 0.91f)
+        }
+        ink.fill.color = palette.brand
+        for (i in levels.indices) {
+            val offset = i - middle
+            if (waiting && abs(offset) < 7) continue
+            val x = if (waiting) {
+                val distance = gap + (abs(offset) - 7) * step
+                if (offset < 0) cx - distance else cx + distance
+            } else cx + offset * step
+            val half = radius + levels[i] * minOf(ink.dp(16f), cy * 0.6f)
+            canvas.drawRoundRect(x - radius, cy - half, x + radius, cy + half, radius, radius, ink.fill)
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked != MotionEvent.ACTION_UP || holding || recognizing) return true
+        if (event.actionMasked != MotionEvent.ACTION_UP || holding) return true
         val x = event.x
         val y = event.y
-        val rowY = height - ink.dp(22f)
-        val buttonY = height * 0.8f
-        val near = ink.dp(32f)
-        val tapped = when {
-            targetAt(x, y) == Target.CANCEL -> { actions.onCancel(); true }
-            targetAt(x, y) == Target.ACTION -> { actions.onFinish(act = true, hide = false); true }
-            hypot(x - width / 2f, y - buttonY) < near -> { actions.onFinish(act = false, hide = false); true }
-            y > rowY - near && x < ink.dp(80f) -> { actions.onFinish(act = false, hide = true); true }
-            y > rowY - near && x > width - ink.dp(80f) -> { actions.onFinish(act = false, hide = false); true }
-            else -> false
+        if (recognizing) {
+            if (canAccept && hitsSpace(x, y)) actions.acceptPreview()
+            return true
         }
-        if (tapped) Haptics.tap(context)
+        val hit = targetAt(x, y)
+        when {
+            hit == Target.CANCEL -> actions.onCancel()
+            hit == Target.ACTION -> actions.onFinish(act = true, hide = false)
+            y < height * 0.78f -> return true
+            x < width * 0.21f -> actions.onFinish(act = false, hide = true)
+            x > width * 0.79f || abs(x - width / 2f) <= ink.dp(36f) -> actions.onFinish(act = false, hide = false)
+            else -> return true
+        }
+        Haptics.tap(context)
         return true
-    }
-
-    private fun withAlpha(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha shl 24)
-
-    private companion object {
-        const val BARS = 32
-
-        /** 两块弧离正上方的角度范围（度）。 */
-        const val PAD_FROM = 4f
-        const val PAD_TO = 28f
     }
 }

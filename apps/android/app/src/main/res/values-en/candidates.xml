@@ -4,4 +4,6 @@
     <string name="grid_phonetic">拼</string>
     <string name="grid_stroke">笔</string>
     <string name="grid_empty">No matches</string>
+    <string name="highlight_first_follow_up_title">Highlight first next-word suggestion</string>
+    <string name="highlight_first_follow_up_note">Highlight the first suggestion after selecting a word. This leaves the first pinyin candidate and suggestion order unchanged.</string>
 </resources>

@@ -145,6 +145,7 @@ class CandidateBarView(
 
     /** 气泡对着的候选下标；气泡开着时高亮跟到它上面。 */
     private var popupIndex = -1
+    private var defaultHighlight = -1
 
     /** 气泡里「删除」那一项的下标；这个候选删不了时为 -1。 */
     private var forgetItem = -1
@@ -204,7 +205,8 @@ class CandidateBarView(
     }
 
     /** 拼音行右侧的提示（删候选的结果）由渲染器从 Rust 那边的帧里取，这里只要拼音和候选。 */
-    fun show(preedit: String, candidates: List<Candidate>) {
+    fun show(preedit: String, candidates: List<Candidate>, highlight: Int) {
+        defaultHighlight = highlight
         closePopup()
         if (preedit.isNotEmpty() || candidates.isNotEmpty()) clearNotice.run()
         strip.show(preedit, candidates)
@@ -224,6 +226,12 @@ class CandidateBarView(
         onToolbarStateChanged?.invoke()
     }
 
+    internal fun dismissNotice() {
+        if (notice == null) return
+        removeCallbacks(clearNotice)
+        clearNotice.run()
+    }
+
     /** 进入拖动调高度（功能面板里点「键盘高度」）。 */
     fun startResize() {
         resizing = true
@@ -231,7 +239,8 @@ class CandidateBarView(
 
     /** 按当前高亮重画位图：新的一帧到了、或长按气泡换了对着的候选。 */
     private fun repaint() {
-        strip.paint(if (strip.isEmpty || undoShown) null else source.render(popupIndex.coerceAtLeast(0), palette.dark, stripWidth))
+        val highlighted = if (popupIndex >= 0) popupIndex else defaultHighlight
+        strip.paint(if (strip.isEmpty || undoShown) null else source.render(highlighted, palette.dark, stripWidth))
         invalidate()
     }
 
@@ -418,8 +427,7 @@ class CandidateBarView(
 
     private fun closePopup(): Int? {
         val sense = if (popup.showing) popup.finish() else null
-        // 气泡对着的不是第一个候选时，高亮要回到第一个
-        val moved = popupIndex > 0
+        val moved = popupIndex >= 0 && popupIndex != defaultHighlight
         popupIndex = -1
         if (moved) repaint()
         return sense

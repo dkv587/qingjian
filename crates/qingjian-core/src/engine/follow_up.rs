@@ -22,6 +22,44 @@ impl Engine {
         let Some(previous) = self.chain.previous() else {
             return Vec::new();
         };
+        self.follow_ups_for(previous, limit)
+    }
+
+    /// 应用完成退格后，按光标前连续汉字的最长可接续后缀恢复上文。
+    /// 不把编辑框内容当作新上屏，不增加词频。下一次选词不能再接在刚删掉的词后面。
+    pub fn follow_ups_after_delete(
+        &mut self,
+        before: &str,
+        limit: usize,
+    ) -> Option<(String, Vec<String>)> {
+        if !self.composition.is_empty() || limit == 0 {
+            return None;
+        }
+        self.chain.reset();
+        self.recent_commits.clear();
+        let mut start = before.len();
+        for (i, c) in before.char_indices().rev().take(MAX_FOLLOW_UP_CHARS) {
+            if !crate::sentence::is_han(c) {
+                break;
+            }
+            start = i;
+        }
+        let tail = &before[start..];
+        for (i, _) in tail.char_indices() {
+            let shown = &tail[i..];
+            let restored = self.traditional.restore(shown);
+            let word = restored.as_deref().unwrap_or(shown);
+            let words = self.follow_ups_for(word, limit);
+            if !words.is_empty() {
+                self.chain.advance(word, &[], false);
+                self.chain.leave_buffer();
+                return Some((shown.to_owned(), words));
+            }
+        }
+        None
+    }
+
+    fn follow_ups_for(&self, previous: &str, limit: usize) -> Vec<String> {
         let fits = |word: &str| {
             let chars = word.chars().count();
             (1..=MAX_FOLLOW_UP_CHARS).contains(&chars) && word.chars().all(crate::sentence::is_han)

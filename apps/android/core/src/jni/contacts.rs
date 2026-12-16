@@ -33,14 +33,19 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setContacts<'lo
     .map_or(-1, |count| jint::try_from(count).unwrap_or(jint::MAX))
 }
 
-/// 候选条上放着电话邮箱或「撤销」（[`crate::session::Session::has_offer`]）：壳的删除键、重输键先收起它们。
+/// 当前推荐是否要先收起并消费本次按键。
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_hasOffer<'local>(
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_shouldDismissOffer<'local>(
     _env: JNIEnv<'local>,
     _this: JObject<'local>,
     handle: jlong,
+    retype: jboolean,
 ) -> jboolean {
-    if with_session(handle, |session| session.has_offer()).unwrap_or(false) {
+    if with_session(handle, |session| {
+        session.should_dismiss_offer(retype != JNI_FALSE)
+    })
+    .unwrap_or(false)
+    {
         JNI_TRUE
     } else {
         JNI_FALSE

@@ -146,6 +146,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - `EngineSession` 是可挂起的输入状态（组句、标点、历史、学习链），`swap_session` 在同一个引擎里交换，共用词库与落盘服务；`discard_input` 用于隐私能力变化时无痕清理，`set_private` 只切写入开关。
 - 异步预测按请求序号存待处理状态：组句请求与翻译请求各只留最新一条，旧请求与清空输入后的结果丢弃。
 - `raw_preedit()` 只读返回未上屏组合与字节光标，与 `take_raw()` 共用文本生成，不查候选、不学习、不记日志。
+- 离线听写上屏前由 `voice::DictationOptions::format` 在本地处理最终文本。模型标点优先，短长停顿提示仅用于补缺，预览、普通按键、粘贴和云端识别都不经过这一步。先识别年月日和钟点，再处理金额、小数、百分比和带单位的数字。日期关闭时保留匹配到的整段，避免数字转换单独改写年份。
+- `voice::correct_dictation` 只替换匹配的汉字片段，自定义保护词与替换优先。保守档只用词表，标准与增强档用 `score_text_trigram` 比较左右各至多 8 个连续汉字的局部上下文，分差阈值为 3 和 1.5。增强档对不超过 96 字的文本另查同音同调的三、四字词，分差至少 9 且领先次选至少 3。每段最多比较 16 次，超过 8192 字节原样返回。随包模型回归用 `cargo run -p qingjian-android --example dictation`。
 - 语音：结果一律经 `Engine::commit_voice` 上屏（转繁体、记历史与输入日志，不记词频）；系统识别器与 Android 离线语音 SDK 留在平台壳里，音频不交给云端识别器。滑行：`SwipeDecoder` 解出的字母由壳像点按一样逐个送进组句。两者设计见 `docs/design/voice-and-swipe.md`。
 - 剪贴板与手机端用到的纯文字工具：`sentence::text_pieces`（拆词，拼起来正好是原文）、`paste::Paste::detect`（先用 `otp::detect` 识别验证码并标记上下文，再识别手机号、常见运单号、链接和文字）、`email::email_completions`、`calculation::calculation_completions`、
   `emoji::skin_tone_variants`、`code::looks_like_code` / `highlight`。
@@ -262,7 +264,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 只有 `TrigramModel`：`LanguageModelFiles` 在数据目录找 `zhangju-full.qjm` / `zhangju-lite.qjm`（桌面先找完整版、Android 先找轻量版），都没有就退化为一元词频整句；旧二元 `lm.qj` 不再读。
   `.qjm` 是 `Kind::TrigramModel` 容器（`dict-convert pack trigram` 生成），也兼容裸 `ZYNGRAM1`（如知意 `zh.ngram`，LGPL-2.1-or-later，只在 CLI `--ngram` 评测对比时读，不随包；Windows Server 启动时清掉旧版留下的 `downloads\models\zhiyi-ngram`）。读取器按文件头注释的格式自己实现（知意的代码是 GPL-3.0-only，不搬）。
 - 一次映射经 `Arc` 同时挂成 `LanguageModel`（整句）与 `PhraseModel`（选词重排里给整段候选打 ln P(候选 | 上文)）。词表含 `<s>` 时句首查询按 `BOS_WEIGHT` 插值。
-- `successors` 给上屏后的联想（`Engine::follow_ups`，现在只有 Android 候选条用）：补回被分词器吞进合成词的高频搭配（`COMPOUND_SUCCESSOR_OFFSET`）；联想词上屏走 `commit_follow_up`，不算选词、不计键数。
+- `successors` 给上屏后的联想（`Engine::follow_ups`，现在只有 Android 候选条用）：补回被分词器吞进合成词的高频搭配（`COMPOUND_SUCCESSOR_OFFSET`）；联想词上屏走 `commit_follow_up`，不算选词、不计键数。Android 在普通联想中退格后，`Engine::follow_ups_after_delete` 只取光标前最多四个连续汉字，从长到短找有接续的词尾并重建上文。刷新本身不记词频或转移。
 - `dict-convert bigram` 只用来统计语料一元词频（`lm-unigram.tsv`，给 `lexicon` 建词库用）。
 
 ## crates/qingjian-platform
@@ -544,13 +546,19 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 
 `apps/android/core/src/jni/update.rs` 用 `ring` 验证独立版的 Ed25519 签名，公钥来自 `apps/android/scripts/update-public.pem`。清单上限 16 KiB，分离签名是 64 字节原始数据。详见[独立版在线更新](android.md#独立版在线更新)。
 
+## apps/android 英文输入
+
+英文键盘直接写入应用，`Engine::english_completions` 复用英文词表的补全与纠错，原拼写排首位并按大小写精确去重。`Session::suggest_english` 返回空预编辑文本，普通退格和回车直接交给应用。`EnglishInput` 在选词时校验光标前单词与选区，应用清空后不回写旧单词。
+
 ## apps/android 手机主题与符号
 
-`appearance::mobile_spec` 生成「系统灰蓝」和触屏版「墨岩」的主题配置，候选条与键盘共用。手机符号面板由 `store/catalog/symbols.tsv` 提供前四类的排列，其余分类沿用 Core 目录。展开候选按需调用 `jni::catalog` 的 `candidateStrokes`，用 Core 的 `chaizi::strokes_of` 批量查候选首字，未知字保留空位。详见 [Android 实现要点](android.md)。
+`appearance::mobile_spec` 生成「系统灰蓝」和触屏版「墨岩」的主题配置，候选条与键盘共用。外观页的 `Themes.preview` 用直接缓冲区复制预览图像素，兼容 Android 9。手机符号面板由 `store/catalog/symbols.tsv` 提供前四类的排列，其余分类沿用 Core 目录。展开候选按需调用 `jni::catalog` 的 `candidateStrokes`，用 Core 的 `chaizi::strokes_of` 批量查候选首字，未知字保留空位。详见 [Android 实现要点](android.md)。
 
 ## apps/android 工具栏
 
 `ToolbarLayout` 根据两端按钮之间的距离计算工具栏可见数量，横屏时先预留布局和悬浮按钮的位置。绘制、点击和横滑共用这套间距，见 [Android 工具栏](android.md)。
+
+Android 本地语音由 sherpa-onnx 运行内置轻量 CTC 或按需安装的 X-ASR、SenseVoice，麦克风首帧触发就绪提示，模型空闲 20 秒释放。空格声纹跟随 `voice_hold_space`，`VoicePads` 统一听写按钮的弧线与手势判定，见 [Android 语音输入](android.md#语音输入)。
 
 Android「数据」页由 `settings/storage/StorageUsage` 按文件元数据统计空间。更新安装包、已安装词库与用户数据不参与缓存清理，见 [Android 数据管理](android.md#高级)。
 
@@ -560,6 +568,6 @@ Android 的 `service/floating` 在输入法窗口内等比缩放整块输入视�
 
 中文拼音的完整组句留在候选条。各布局的 `Frame.preedit_pinned` 起点都用 Unicode 码点数标出已选词与剩余拼音的分界，Android 仅将分界前的文字作为组合文字交给输入框。
 
-工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。候选和上屏联想的标准字号均为 18 点，行高 23 点。`Renderer::render_strip` 传出正文排版位置和配色，Android 用系统字体绘制。含汉字的候选与展开面板共用 `withCandidateStyle`，保留系统字体的原始字高，仅在绘制时加描边。上屏联想按主题和字号保留原拼音行高度，详见[候选条](android.md#候选条)。
+工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。候选和上屏联想的标准字号均为 18 点，行高 23 点。`Renderer::render_strip` 传出正文排版位置和配色，Android 用系统字体绘制。展开面板用系统常规字重直接绘制候选正文。候选条与横屏分栏共用 `withCandidateStyle`，保留系统字体的原始字高，绘制时给文字候选加描边，纯表情除外。上屏联想用 `FrameCandidate.follow_up` 标记，首项高亮默认关闭，按主题和字号保留原拼音行高度，详见[候选条](android.md#候选条)。
 
 屏幕工具栏的复制验证码与系统自动填充使用 `InlineSuggestionsHost`：中间区域横向滚动，两端入口由 `Toolbar` 保留；胶囊高 40dp、宽至多 240dp，远端 Surface 单独裁剪。详见 [内联自动填充](android.md#内联自动填充)。

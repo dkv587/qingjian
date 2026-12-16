@@ -39,18 +39,9 @@ internal class LetterKeyPainter(private val palette: Palette, private val dp: Fl
             key is Key.Text && label.length == 1 && label[0] in "，。,." ->
                 centered(canvas, label, x, y, minOf(20 * scale * dp, h * 0.7f), palette.text)
             else -> {
-                val size = when (key) {
-                    is Key.Space -> 13f
-                    is Key.Text -> 18f
-                    else -> 15f
-                }
-                val color = when (key) {
-                    is Key.Space -> palette.gloss
-                    is Key.Enter -> palette.onBrand
-                    else -> palette.text
-                }
+                val size = if (key is Key.Text) 18f else 15f
+                val color = if (key is Key.Enter) palette.onBrand else palette.text
                 draw(canvas, label, x, y, fit(label, minOf(size * scale * dp, h * 0.52f), width), color)
-                if (key is Key.Space) key.flick?.let { drawHint(canvas, b, style, it) }
             }
         }
     }
@@ -69,7 +60,7 @@ internal class LetterKeyPainter(private val palette: Palette, private val dp: Fl
         if (hint.isNotEmpty()) drawHint(canvas, b, style, hint)
     }
 
-    private fun drawHint(canvas: Canvas, b: RectF, style: LetterKeyStyle, hint: String) {
+    fun drawHint(canvas: Canvas, b: RectF, style: LetterKeyStyle, hint: String) {
         val h = b.height()
         val x = if (style == LetterKeyStyle.NINE) b.right - 9.5f * dp else b.centerX()
         val alpha = if (palette.dark) 205 else 164

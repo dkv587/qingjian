@@ -85,6 +85,7 @@ data class Settings(
     val appearance: Appearance,
     /** 候选字号档。 */
     val textSize: TextSize,
+    val highlightFirstFollowUp: Boolean,
     /** 工具栏中间那排放的工具，按勾的先后排（#777）。 */
     val toolbar: List<ToolbarTool>,
 ) {
@@ -142,6 +143,7 @@ data class Settings(
         const val KEY_SPELLING_CORRECTION = "spelling_correction"
         const val KEY_ZERO_INITIAL_ABBREVIATION = "zero_initial_abbreviation"
         const val KEY_FOLLOW_UPS = "follow_ups"
+        const val KEY_HIGHLIGHT_FIRST_FOLLOW_UP = "highlight_first_follow_up"
         const val KEY_CANDIDATE_DIFF_HIGHLIGHT = "candidate_diff_highlight"
         const val KEY_EMOJI = "emoji"
         const val KEY_KAOMOJI = "kaomoji"
@@ -174,6 +176,8 @@ data class Settings(
 
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+        fun voiceHoldSpace(prefs: SharedPreferences) = prefs.getBoolean(KEY_VOICE_HOLD_SPACE, true)
 
         fun handMode(prefs: SharedPreferences) = HandMode.of(prefs.getString(KEY_HAND_MODE, null))
 
@@ -209,7 +213,7 @@ data class Settings(
                 translateSource = prefs.getString(KEY_TRANSLATE_SOURCE, null),
                 translateTarget = prefs.getString(KEY_TRANSLATE_TARGET, null),
                 keepChinese = prefs.getBoolean(KEY_KEEP_CHINESE, true),
-                voiceHoldSpace = prefs.getBoolean(KEY_VOICE_HOLD_SPACE, true),
+                voiceHoldSpace = voiceHoldSpace(prefs),
                 swipeInput = prefs.getBoolean(KEY_SWIPE_INPUT, false),
                 flickSymbols = prefs.getBoolean(KEY_FLICK_SYMBOLS, true),
                 longPressUpper = prefs.getBoolean(KEY_LONG_PRESS_UPPER, false),
@@ -260,6 +264,7 @@ data class Settings(
                 theme = prefs.getString(KEY_THEME, null) ?: DEFAULT_THEME,
                 appearance = Appearance.of(prefs.getString(KEY_APPEARANCE, null)),
                 textSize = TextSize.of(prefs.getString(KEY_TEXT_SIZE, null)),
+                highlightFirstFollowUp = prefs.getBoolean(KEY_HIGHLIGHT_FIRST_FOLLOW_UP, false),
                 toolbar = ToolbarTool.parse(prefs.getString(KEY_TOOLBAR, null)),
             )
         }

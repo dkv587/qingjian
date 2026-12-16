@@ -17,12 +17,12 @@
   往上过 18dp 抬手出 `Key.flick`（长按不滑直接抬手那一项：字母键是角标，九宫格是数字），出的总是按下的键；中途偏出扇形（横走、往下、拐弯）这一笔就作废，交给滑行或点按。
   两者同时成立时上滑优先（一路往斜上走的滑行词很少）。手指一进扇形就撤掉等着的长按：慢慢往斜上划时长按先到点弹气泡、手指再一歪就选上了气泡左边的大写，这是 #882 说的「误触大写」。
 - 长按出大写（`long_press_upper`，缺省关）：字母键长按不滑直接抬手出气泡第 0 项（大写）而不是角标；上滑仍是角标，两条手势各管各的，不随状态换含义。
-- Shift 是三态 `ShiftState`：点一下单次，350 ms 内再点锁定（单次键亮着，锁定再加右上角一个品牌色小点；微软双拼的 `;` 同样显示），锁定时再点解锁；单次的出过一个字母就熄。拼音、日语组句中 Shift 不响应（大写字母在 Core 另有含义），英文组句中可以。
-- 英文键盘组句时字母按 Shift 带大小写进引擎（Core 的英文模式保留大小写，`Compa` 出 Company）；空格、数字、标点前 `commitRaw` 落下敲的字母，不顶首选——首选可能是补全或纠错出的词，验证码、型号会被换掉。要词点候选。
+- Shift 是三态 `ShiftState`：点一下单次，350 ms 内再点锁定（单次键亮着，锁定再加右上角一个品牌色小点；微软双拼的 `;` 同样显示），锁定时再点解锁；单次的出过一个字母就熄。拼音、日语组句中 Shift 不响应（大写字母在 Core 另有含义），输入英文时可以随时切换。
+- 英文点按和滑行都通过 `Composer.typeLetters` 直接上屏。开启英文候选时，`EnglishInput` 从光标前的上下文取出当前单词，`Session::suggest_english` 生成无组句的候选帧。第一项保留原拼写，点选词或译词时再次核对单词和选区，前缀一致的补全只追加后缀。退格由应用执行，收到光标后退回调后更新候选。应用清空、选区变化或重启连接时丢弃失效的候选。
 - 单手模式由 `keyboard/hand/HandFrame` 给工具栏、候选和按键分配实际宽度。`hand_mode` 存标准、左手或右手，`hand_width` 存 70% 到 88% 的宽度，默认 78%。键盘至少 252 dp，侧栏至少 44 dp，两边放不下时用全宽。设置变化只更新原有视图，保留组句和导航栏边距。
   侧栏可恢复全尺寸、调节宽度和换手。候选展开、符号和表情随键盘靠边，其他面板临时用全宽。游戏浮窗和底部快捷键沿用各自的布局。工具箱第三页的「符号靠左」单独控制下述键位排法。
 - `Settings.Arrangement` 控制符号侧栏位置，默认 `LEFT_THUMB`，也可选择 `RIGHT_THUMB`。旧配置 `STANDARD` 回落到左侧。
-- 「系统灰蓝」的九键由 `KeyboardMetrics` 为双行确认键分配一个连续触摸区域，空格沿用各主题共用的「青简」键面，右上角按上滑内容绘制 0。空闲时 1 键打开符号面板，组句时用于分词。
+- 「系统灰蓝」的九键由 `KeyboardMetrics` 为双行确认键分配一个连续触摸区域，空格右上角按上滑内容绘制 0。空闲时 1 键打开符号面板，组句时用于分词。
 - 「123」进数字键盘：左列可拖的符号，中间 3×3 数字，右列 删除 / . / @。输入框是电话、数字、日期时间类（`EditorInfo.wantsNumbers`）时 `onStartInput` 直接换到这一页；`abandon` 每次换输入框都回字母页，离开时不用另记原来的键盘。
 - 九宫格是 Core 的 `nine_key` 方案（[design/nine-key.md](../design/nine-key.md)）：左列是同码的拼音，点一下定下音节，不在组句时放标点。
   拼音九键的底排两端与侧列等宽，两个切换键等宽，空格占剩余宽度。九键和普通全键盘由 `LetterKeyPainter` 绘制。九键按 WXYZ 的宽度统一限制字母大小，数字放右上角。全键盘把角标按字形居中排在字母上方。两种布局只收进绘制边界，命中范围仍用 `KeyboardMetrics` 的原始键位。数字页共用侧列的触摸逻辑，保留自己的键面。
@@ -42,15 +42,18 @@
 
 ## 候选条
 
+- 退格与九键「重输」先经 `Session::should_dismiss_offer` 区分推荐。通讯录详情和清空撤销两键均只收起，普通联想仅重输收起。普通退格沿用应用的删除行为，`Composer` 只在本次按键后收到光标回退通知时传入删除标志。`Session::complete_at_cursor` 仅在原有联想仍有效时根据实际剩余文字重新联想，普通挪动光标不会触发。空格和回车不选联想词。
+- `FrameCandidate.follow_up` 标出上屏后生成的联想，连续选词与退格刷新走同一条路径。`InputPanel` 统一给候选条和横屏分栏传默认高亮下标。首项是联想且 `highlight_first_follow_up` 关闭时传 -1，开启时传 0。长按气泡和触摸反馈仍由当前手势决定。
+
 - 学习语言为「不显示」且候选没有译文时，`StripPainter` 从当前主题派生底板同色的候选条，按深浅色缓存，换主题或字号时重建。上屏联想（`follow_up_at` 有值）保留空提示行，与拼音行使用相同的字号和内边距，不生成拼音光标或触点。邮箱、算式等独立补全仍居中。拼音、候选、点击区域一起布局，`StripMeta.on_board` 让壳省去横竖分隔线，展开箭头对齐首个候选格。开启学习但当前词没有译文时仍用原主题。
 
-- `Renderer::render_strip` 负责排版并绘制拼音、图标、译文、背景与高亮。候选和联想正文保留布局盒，按 `StripMeta.words` 传出的坐标、字号、主题颜色与 UTF-16 差异范围，由 `CandidateStrip` 用系统默认字体绘制。它和展开面板 `CandidateGrid` 共用 `withCandidateStyle`。含汉字的候选保留系统字体的原始字高，按字号的 1.6% 加描边。点击区域、拼音、译文和纯英文补全保持原样。彩色 emoji 预留全角宽度，只画一次。
+- `Renderer::render_strip` 负责排版并绘制拼音、图标、译文、背景与高亮。候选和联想正文保留布局盒，按 `StripMeta.words` 传出的坐标、字号、主题颜色与 UTF-16 差异范围，由 `CandidateStrip` 用系统默认字体绘制。展开面板 `CandidateGrid` 用系统常规字重直接绘制「全部」和「单字」的候选正文。普通候选条和横屏分栏 `LandscapeGrid` 共用 `withCandidateStyle`，保留系统字体的原始字高，给中文、英文补全、数字、假名和其他文字候选按字号的 1.6% 加描边。描边不改变测量结果和点击区域，拼音、译文及纯表情保持原样。彩色 emoji 预留全角宽度，只画一次。
   真机结果见 [design/rendering.md](../design/rendering.md)「Android 候选条」。
 - 长按候选弹气泡：左右排开译词，滑到哪条抬手上屏，对应桌面端修饰键 + 数字。删得掉的候选（Core `CandidateKind::forgettable`）末尾多一项「删除」（`Session::forget`，对应桌面端 ⇧ + 数字），结果用 toast 提示；
   没有译文时气泡里只有「删除」，不预选，得往上滑进气泡才算，免得长按松手误删。
 - 右端 ⌄ 打开 `CandidateGrid`，所有主题用各自的底板、键面和功能键色。顶部居中切换全部 / 单字，右上角收起。网格按字号和译文调整行列，`CandidateRows` 按实测宽度跨格并保留原下标，首屏和末行避开固定退格键。长按退格清空组句。
 - 拼音侧栏与网格独立滚动。`Composer.gridPinyin` 在末音定下时保留这一组可改选的读音，改选时在引擎内先撤销定音。笔画筛选只在展开面板有效，首次点笔画时批量查首字笔顺，换候选帧时重新对应。退格优先撤销笔画。
-- 中文全拼、九宫格、14 键和双拼由候选条显示完整的 `Frame.preedit`。输入框只显示 `preedit_pinned` 起点之前已选的词，起点按 Unicode 码点计，定音不会写入输入框。算式、码点和其他输入方案保留原有的组合文字。
+- 中文全拼、九宫格、14 键和双拼由候选条显示完整的 `Frame.preedit`。输入框只显示 `preedit_pinned` 起点之前已选的词，起点按 Unicode 码点计，定音不会写入输入框。算式、码点和日语、注音、五笔保留原有的组合文字。
   `EditorComposition` 只记录实际发给应用的版本。输入框重启后按这些版本恢复组合文字，未选的拼音不会参与匹配或删除原文。
 - 分次选词留在组句里（Core 的 `hold_selections`，键盘设置开关，缺省开）：选词没吃完拼音时 `commit` 回空串，留着的词经 `Query::marked_text` 显示在拼音前面，退格由 Core 撤回、回车 `take_raw` 带上留着的词。
   空格在有候选时只选首选（留着就接着选），没有候选才原样上屏；标点、符号这类「顶首选」要结束组句，壳选首选后若还在组句就 `commitRaw`，留着的词连同剩下的拼音一起落下。
@@ -73,7 +76,7 @@
 - 中文用全角标点：中文键盘的逗号句号与拼音列 ，。？！： 键带着对应的半角字符，上屏前经 `Engine::punctuate` 转换（引号成对、数字后的点保持半角）；关了出半角并 `note_passthrough`。
   符号页里的标点是明确挑的字符，不转换。
 - 打拼音时也给英文词 / 中文排在英文词前面：`english_in_chinese` / `chinese_first`。
-- 英文键盘给候选：关了英文字母直接上屏，壳里判断，Core 没有对应项。
+- 英文键盘给候选：只控制是否查询英文补全，直接上屏和输入框回车动作不受影响。
 - 学习输入习惯：`learning`，即 `Engine::set_learning`；私密输入另走 `Session::set_private`，由输入框的 `IME_FLAG_NO_PERSONALIZED_LEARNING` 决定（浏览器无痕标签页会带），对应 PC 上应用声明的私密输入框。Core 的私密输入不学习、不记生词与例句、不发云端，输入统计照记（同 PC）。
 - 繁体字形：`traditional_variant`（`taiwan` / `hongkong` / `standard`）。工具箱第二页的「繁体输入」仍是开关，开着时按这里的字形出（`Session::set_traditional` 用会话记着的字形）。
 - 附加词库：`domains` / `disabled_dictionaries`，同 PC 的 `[dictionaries]`。会话每次交设置时按开关列出该挂的文件（路径、修改时间、大小），与上次一样就不动，变了重新 `set_extra_dictionaries`。
@@ -209,6 +212,7 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 
 - 主题：列出 `qingjian-render` 内置主题和手机的「系统灰蓝」（`mist`）。`appearance::mobile_spec` 为「墨岩」沿用原配色并继承圆角组件，两个主题的无释义候选条也从相同的配置派生。存 `theme`（同 PC 的 `[general] theme`）。卡片上的候选条是渲染器用样例帧画的（`appearance::preview`，`Native.themePreview`），下面几排键按该主题的键盘配色画。
   预览在 App 进程里画，渲染器不能跨线程，放在 `thread_local` 里，壳只在主线程调，画过的按（主题, 深浅, 倍数, 字号档）缓存。
+  `Themes.preview` 读取前 8 字节的宽高，核对像素长度后用零偏移的直接缓冲区填充位图，避免 Android 9 在释放带偏移的数组时闪退。
 - 键盘配色：`Palette` 不写颜色，整份由 Rust 推（`qingjian_render::KeyboardColors`，规则见 [design/theme.md](../design/theme.md)「手机键盘」），`Native.keyboardPalette` 交 JSON，壳按（主题, 深浅）缓存。
   键盘、面板、浮动编辑条、长按气泡都吃这一份；候选条由会话的画笔按同一主题画（`Native.setAppearance`，引擎重装后 `Engine` 记着重交）。
 - 深浅色：`appearance` 三选一（跟随系统 / 浅色 / 深色，同 PC），跟随系统时看 `uiMode`，系统切换时服务的 `onConfigurationChanged` 重建键盘。锁定浅色的主题（四个角色主题）以主题为准，`Palette.dark` 用 Rust 判断后的结果，候选条也按它画。
@@ -221,11 +225,18 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 设计见 [design/voice-and-swipe.md](../design/voice-and-swipe.md)。识别方有 Android SDK 的本地普通话与 Rust 侧的火山引擎豆包流式识别（`crates/qingjian-voice`）；「语音识别」页没配好时退回占位的 `UnavailableRecognizer`，三处入口都在工具栏的位置放一行可点的提示（`CandidateBarView.showNotice`，5 秒或出候选后收起），点了进设置页；快捷翻译没配云端同样。原来只弹 toast，一闪就过、也没有去设置的路，用户反馈像点了没反应。
 
 - 入口都进 `voice/VoiceInput`：`KeyboardView` 按住空格 400 ms 不动问 `onVoiceHold`（开着「长按空格说话」时），开不起来退回挪光标；横向滑开一格（14 dp）先到就是挪光标。工具栏话筒与全面屏底栏语音键是点按进。
-- 识别方式是 `VoiceRecognizer`（是否可用、要不要录音权限、开始、说完、取消，回调中间结果、最终结果、出错、音量）。两种服务共用 `Microphone`，用 `AudioRecord`（`VOICE_RECOGNITION` 源）录 16 kHz 单声道，每 100 ms 一截。云端 `EngineRecognizer` 经 `Native.voiceFeed` 交 Rust、每 100 ms `pollVoice` 取结果；`voiceAvailable` 为真（配好了）时 `VoiceInput` 才选它。收尾（说完、出错、取消）一律在 `stop()` 里停录音线程，出错时也得停，不然麦克风一直开着。以后可加系统 `SpeechRecognizer`、切到系统语音输入法。
-- `VoiceRoute` 只允许显式选中的服务启动。离线 `OfflineRecognizer` 通过 Android AAR 读取 APK 的 `assets/voice`，在工作线程运行 sherpa-onnx 1.13.2 与 [Zipformer zh 14M](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23) 的 int8 版本。按需加载，保留至本次结束。队列上限为 50 段，结束补 500 ms 静音，取消清队列并忽略旧回调。Gradle 按 SHA-256 校验下载并缓存到 `apps/android/.gradle/voice`，仅打包推理所需文件和许可。缓存齐备后可离线构建。
+- 识别方式是 `VoiceRecognizer`（是否可用、要不要录音权限、开始、说完、取消，回调中间结果、最终结果、出错、音量）。两种服务共用 `Microphone`，用 `AudioRecord`（`VOICE_RECOGNITION` 源）录 16 kHz 单声道，每 20 ms 读取 320 个采样。录音线程首帧到达后才提示就绪和轻震，响度按帧刷新。正常松手先交完末帧再发结束标记，取消立即丢弃。云端 `EngineRecognizer` 经 `Native.voiceFeed` 交 Rust、每 100 ms `pollVoice` 取结果；`voiceAvailable` 为真（配好了）时 `VoiceInput` 才选它。收尾（说完、出错、取消）一律在 `stop()` 里停录音线程，出错时也得停，不然麦克风一直开着。以后可加系统 `SpeechRecognizer`、切到系统语音输入法。
+- `VoiceRoute` 只允许显式选中的服务启动。离线听写用 sherpa-onnx 1.13.2，`SpeechModels` 在单一工作线程按需加载一个识别器，流逐次释放，模型空闲 20 秒、切换、内存回收或服务销毁时释放。录音线程直接送入 `SpeechQueue`，上限 250 帧（5 秒），额外保留结束标记位置。取消时清空并唤醒工作线程。
+- 内置 [Zipformer Small CTC](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01) 从 APK 的 `assets/voice` 读取，首尾分别补 320 / 1000 ms 数字静音。可选 [X-ASR](https://k2-fsa.github.io/sherpa/onnx/x-asr/index.html) 用 160 ms 流式中英 int8 模型，清掉汉字之间的字元空格，补 1200 ms 尾静音以保留末字。整句 [SenseVoice](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) 采用中文识别，12 秒后优先在静音处分段，每段不超过 20 秒，结束时统一上屏。
+- X-ASR 原版和智能标点版的权重、词表必须配套使用。新包追加到 `SpeechPack` 枚举末尾，保留旧版导入请求码和用户选择。流式预览不显示字元分隔空格和模型标点，提前确认时取同帧原文。中文字数与时间戳一一对应时用制表符和换行标记至少 650 / 1150 ms 的字间停顿，混合英文或未对齐时跳过。正常结束在识别线程调用 `Native.formatDictation`，不复用云端配置、不改通用上屏逻辑。
+- 语音页的「智能文本处理」只在本地离线模式显示。`DictationOption` 使用独立的五个布尔值，默认开启自动标点、数字和日期时间，重复语气词合并与末尾句号默认关闭。关掉自动标点后，末尾句号选项禁用且保留原值。
+- 离线听写在识别线程把整理后的文本交给 `Native.correctDictation`，只读映射随包的 `zhangju-lite.qjm`，不借用主线程的 Engine 句柄。设置页的试用框走同一个入口。语音配置 `dictation_correction` 默认关，`dictation_correction_level` 默认 2，`dictation_correction_words` 存用户显式保存的条目。
+- 校对产生改动时，普通上屏由 `VoiceUndo` 核对输入连接、光标和刚上屏的文本，点提示后仅选中并替换匹配的片段。原文按当前简繁设置转换，撤销不重复计数。不能核对文字的输入框不显示提示。直接执行动作、收起及提前采用预览不应用纠错，云端识别不走校对。
+- Gradle 按 SHA-256 固定内置模型和推理库，构建缓存位于 `apps/android/.gradle/voice`。可选包仅在手动下载或导入时校验原包长度与 SHA-256，再解压白名单文件，改名安装到 `no_backup/speech/<sha256>`，完成后选用。失败或取消清理暂存区，进程重启也会清理。存储页单独确认删除，删除当前包切回内置模型。听写不下载、不存录音、不转云端。
 - 中间结果用 `setComposingText` 放进输入框（走 `Composer.Host.connection`，快捷翻译、常用语编辑条开着时进编辑条）；最终结果经 `Session::commit_voice` → `Engine::commit_voice` 上屏，替换编辑中的那段。开始前组句先落下（同回车）。
-- `VoicePanel`（`PanelKind.VOICE`）由 `InputPanel.openVoice` 盖上，不经 `openPanel`；返回键、换输入框、收起键盘、键盘重建都取消这一段。两块弧是面板下方一个大圆（半径 = 面板宽）顶上离正上方 4°–28° 的两段，按着空格时 `KeyboardView` 把手指的屏幕坐标交 `VoicePanel.track` 判落在哪块（判定比画出来的宽一些），松手时按它撤回、上屏并执行动作或只上屏。右块写 `enterLabel`（快捷翻译条开着时用它的），执行动作走 `sendDefaultEditorAction`；多行框写「完成」。
+- `VoicePanel`（`PanelKind.VOICE`）由 `InputPanel.openVoice` 盖上，不经 `openPanel`；返回键、换输入框、收起键盘、键盘重建都取消这一段。`VoicePads` 共用弧形按钮绘制和命中几何，`KeyboardView` 在移动和松手时传入面板坐标，悬浮缩放、单手与分栏沿用同一坐标系。松手后恢复键盘，听写层截住误触；普通结束已有临时结果时可以点空格提前按当前文字上屏，自动执行动作须等最终结果。右块写 `enterLabel`（快捷翻译条开着时用它的），执行动作走 `sendDefaultEditorAction`；多行框写「完成」。
 - 录音权限：`MicrophonePermissionActivity` 透明窗口代为 `requestPermissions`（自己的任务、不进最近任务，免得把 App 带到前台），结果回调给入口，给了直接开始。拒绝了入口提示没有权限。
+- 各主题空格键由 `KeyPainter` 按 `voice_hold_space` 在声纹与「青简」之间切换。选择本地离线后，语音页与键盘页共用这个开关。
 - 配置：「联网服务 → 语音识别」（`VoiceSettingsActivity`）与键盘设置里的云端大模型分开，存在 `voice` 那份 prefs（`VoiceConfig`：服务、资源 ID、密钥密文）；密钥同样经 `SecretStore.seal` 用 Keystore 那把钥匙加密。服务监听这份 prefs，只有允许使用豆包时才解密密钥，由 `Engine.setVoice` 交 `{provider, api_key, resource_id}` 的 JSON 给 `Session::set_voice`（同一份不重交），「测试连接」走 `Native.voiceTest`（识别半秒静音，阻塞，后台线程调）。
 
 ## 滑行输入

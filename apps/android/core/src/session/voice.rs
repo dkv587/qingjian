@@ -47,6 +47,10 @@ impl Session {
         self.transcriber.poll()
     }
 
+    pub(crate) fn voice_output(&self, text: &str) -> String {
+        self.engine.voice_output(text)
+    }
+
     /// 识别出的一段文字上屏：Core 转繁体、记历史与统计。组句中（壳没先落下）把敲的字母原样落在前面。
     pub fn commit_voice(&mut self, text: &str) -> Frame {
         let mut commit = if self.engine.composition().is_empty() {

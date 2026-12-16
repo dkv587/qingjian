@@ -23,6 +23,13 @@ class CandidatesActivity : PageActivity() {
                     variantPicker(settings),
                     ui.toggle(R.string.follow_ups_title, R.string.follow_ups_note, options.followUps) {
                         prefs.edit().putBoolean(Settings.KEY_FOLLOW_UPS, it).apply()
+                        rebuild()
+                    },
+                    ui.toggle(
+                        R.string.highlight_first_follow_up_title, R.string.highlight_first_follow_up_note,
+                        settings.highlightFirstFollowUp, enabled = options.followUps,
+                    ) {
+                        prefs.edit().putBoolean(Settings.KEY_HIGHLIGHT_FIRST_FOLLOW_UP, it).apply()
                     },
                     ui.toggle(R.string.candidate_diff_highlight_title, R.string.candidate_diff_highlight_note, options.candidateDiffHighlight) {
                         prefs.edit().putBoolean(Settings.KEY_CANDIDATE_DIFF_HIGHLIGHT, it).apply()

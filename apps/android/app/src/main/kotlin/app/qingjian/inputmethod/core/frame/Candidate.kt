@@ -12,4 +12,6 @@ data class Candidate(
     val contact: Boolean = false,
     /** 清空后的撤销操作，普通候选词即便同名也不走这个入口。 */
     val undo: Boolean = false,
+    /** 上屏后的联想词，不含通讯录详情和邮箱等补全。 */
+    val followUp: Boolean = false,
 )

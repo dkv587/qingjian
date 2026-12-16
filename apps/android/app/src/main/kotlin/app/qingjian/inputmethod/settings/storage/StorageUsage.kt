@@ -59,6 +59,7 @@ internal class StorageUsage private constructor(private val root: Path, private 
     private fun record(path: Path, attrs: BasicFileAttributes) {
         val name = root.relativize(path).toString()
         val group = when {
+            name.startsWith("no_backup/speech/") -> StorageGroup.VOICE
             name.startsWith("files/data/") -> StorageGroup.BUNDLED
             name.startsWith("cache/updates/") -> StorageGroup.UPDATES
             name.startsWith("files/logs/") -> StorageGroup.LOGS

@@ -46,6 +46,7 @@ data class Frame(
                     cloud = item.optBoolean("cloud"),
                     contact = item.optBoolean("contact"),
                     undo = item.optBoolean("undo"),
+                    followUp = item.optBoolean("follow_up"),
                 )
             }
             val choices = root.getJSONArray("pinyin_choices")

@@ -29,6 +29,14 @@ class StorageUsageTest {
 
     private fun scan() = StorageUsage.scan(root, emptyList(), now)
 
+    @Test fun installedVoicePacksAreNeverClearedAsTemporaryFiles() {
+        val model = file("no_backup/speech/fixed/encoder.int8.onnx", 1234)
+        val usage = scan()
+        assertEquals(1234L, usage[StorageGroup.VOICE])
+        assertEquals(0L, usage.clear(StorageGroup.TEMPORARY))
+        assertTrue(model.isFile)
+    }
+
     @Test fun packagedModelAndDictionariesAreNotCountedTwice() {
         val apk = folder.newFile("app.apk")
         val files = listOf("assets/voice/encoder", "lib/arm64-v8a/libsherpa-onnx-jni.so", "assets/data/dict.qj", "classes.dex")

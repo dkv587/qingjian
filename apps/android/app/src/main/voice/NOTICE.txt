@@ -3,11 +3,14 @@ Android offline Mandarin dictation
 sherpa-onnx 1.13.2 (Apache-2.0)
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.13.2
 
-Streaming Zipformer zh 14M (Apache-2.0)
-https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23
-The int8 encoder, decoder, joiner and tokens are packaged without content changes.
+Streaming Zipformer Small CTC zh (Apache-2.0)
+https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01
+The int8 model and tokens are packaged without content changes.
 See fetchSherpaLicense.txt for the Apache License, Version 2.0.
 
 ONNX Runtime 1.24.3 (MIT)
 https://github.com/microsoft/onnxruntime
 See fetchOrtLicense.txt and fetchOrtNotices.txt.
+
+Apache Commons Compress (Apache-2.0)
+https://commons.apache.org/proper/commons-compress/

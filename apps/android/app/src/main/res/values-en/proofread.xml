@@ -1,0 +1,26 @@
+<resources>
+    <string name="voice_proofread">Offline proofreading</string>
+    <string name="voice_correction">Smart correction</string>
+    <string name="voice_correction_note">Check common Chinese errors and homophones on this device after dictation. Keep digits, English and punctuation.</string>
+    <string name="voice_strength">Correction level</string>
+    <string name="voice_strength_note">Conservative fixes clear errors. Standard checks context. Enhanced allows more changes and may make more mistakes.</string>
+    <string name="voice_gentle">Conservative</string>
+    <string name="voice_standard">Standard</string>
+    <string name="voice_strong">Enhanced</string>
+    <string name="voice_terms">Custom vocabulary</string>
+    <string name="voice_terms_note">Protect names or specify how to fix recurring mistakes.</string>
+    <string name="voice_terms_help">Separate terms with commas. Enter a word to protect it or a pair such as 清减=青简 to replace it. Clear and save to remove all.</string>
+    <string name="voice_terms_hint">张宁，清减=青简</string>
+    <string name="voice_terms_invalid">Use up to 64 unique entries of 2–20 Chinese characters per term. Avoid numerals and units of time or money.</string>
+    <string name="voice_try">Try correction</string>
+    <string name="voice_try_note">Enter a transcript to preview your settings.</string>
+    <string name="voice_example">我以经到了，明天在说吧</string>
+    <string name="voice_check">Check</string>
+    <string name="voice_check_failed">Unable to check the text. Try again later.</string>
+    <string name="voice_unchanged">No changes</string>
+    <string name="voice_result">Correction result</string>
+    <string name="voice_comparison">Original　%1$s\n\nChecked　%2$s</string>
+    <string name="voice_proofread_footer">Uses the built-in language model. Sending directly, hiding the keyboard or accepting a preview skips correction.</string>
+    <string name="voice_corrected">Corrected. Tap to undo</string>
+    <string name="voice_undo_expired">Text or cursor changed. Cannot undo.</string>
+</resources>

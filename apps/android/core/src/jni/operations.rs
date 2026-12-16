@@ -167,16 +167,32 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setEnglishMode<
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_suggestEnglish<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    typed: JString<'local>,
+) -> jstring {
+    let Ok(typed) = env.get_string(&typed).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    frame(env, handle, |session| session.suggest_english(&typed))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_complete<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
     handle: jlong,
     before_cursor: JString<'local>,
+    deleted: jboolean,
 ) -> jstring {
     let Ok(before_cursor) = env.get_string(&before_cursor).map(String::from) else {
         return std::ptr::null_mut();
     };
-    frame(env, handle, |session| session.complete(&before_cursor))
+    frame(env, handle, |session| {
+        session.complete_at_cursor(&before_cursor, deleted != 0)
+    })
 }
 
 #[unsafe(no_mangle)]

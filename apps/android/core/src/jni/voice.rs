@@ -158,3 +158,103 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_voiceTest<'loca
         .map(JString::into_raw)
         .unwrap_or(std::ptr::null_mut())
 }
+
+/// 独立的纯文本转换，不需要引擎句柄，可直接在离线识别线程调用。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_formatDictation<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    raw: JString<'local>,
+    punctuation: jboolean,
+    numbers: jboolean,
+    dates: jboolean,
+    deduplicate: jboolean,
+    period: jboolean,
+) -> jstring {
+    catch_unwind(AssertUnwindSafe(|| {
+        let raw = env.get_string(&raw).ok().map(String::from)?;
+        let options = qingjian_core::voice::DictationOptions {
+            punctuation: punctuation == JNI_TRUE,
+            numbers: numbers == JNI_TRUE,
+            dates: dates == JNI_TRUE,
+            deduplicate: deduplicate == JNI_TRUE,
+            period: period == JNI_TRUE,
+        };
+        env.new_string(options.format(&raw))
+            .ok()
+            .map(JString::into_raw)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// 听写工作线程只读映射随包模型，不借用输入法主线程的会话。没有模型时保留规则和个人词汇。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_correctDictation<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    text: JString<'local>,
+    level: jint,
+    vocabulary: JString<'local>,
+    directory: JString<'local>,
+) -> jstring {
+    use qingjian_core::sentence::{LanguageModel, NoLanguageModel};
+    use qingjian_lm::LanguageModelFiles;
+    catch_unwind(AssertUnwindSafe(|| {
+        let text = String::from(env.get_string(&text).ok()?);
+        let level = u8::try_from(level).ok()?;
+        let vocabulary = String::from(env.get_string(&vocabulary).ok()?);
+        let dir = String::from(env.get_string(&directory).ok()?);
+        let model = (level >= 2)
+            .then(|| {
+                LanguageModelFiles::find_lite(std::path::Path::new(&dir))?
+                    .load()
+                    .ok()
+            })
+            .flatten();
+        let lm: &dyn LanguageModel = match model.as_deref() {
+            Some(model) => model,
+            None => &NoLanguageModel,
+        };
+        let result = qingjian_core::voice::correct_dictation(&text, level, &vocabulary, lm);
+        env.new_string(result).ok().map(JString::into_raw)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_validDictationVocabulary<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    text: JString<'local>,
+) -> jboolean {
+    catch_unwind(AssertUnwindSafe(|| {
+        env.get_string(&text)
+            .is_ok_and(|s| qingjian_core::voice::valid_dictation_vocabulary(&String::from(s)))
+    }))
+    .unwrap_or(false)
+    .into()
+}
+
+/// 撤销时恢复与当前简繁设置一致的原文，不再次计入输入统计。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_voiceOutput<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    text: JString<'local>,
+) -> jstring {
+    catch_unwind(AssertUnwindSafe(|| {
+        let text = String::from(env.get_string(&text).ok()?);
+        let result = with_session(handle, |session| session.voice_output(&text))?;
+        env.new_string(result).ok().map(JString::into_raw)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}

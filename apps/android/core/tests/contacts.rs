@@ -61,6 +61,8 @@ fn a_committed_name_offers_its_details() {
 
     let frame = session.select(index);
     assert_eq!(frame.commit, "曾小贤");
+    assert!(session.should_dismiss_offer(false));
+    assert!(session.should_dismiss_offer(true));
     let offered: Vec<&str> = frame.candidates.iter().map(|c| c.text.as_str()).collect();
     assert_eq!(offered, ["13800138000", "zxx@example.com"]);
 

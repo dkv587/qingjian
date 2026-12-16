@@ -30,6 +30,54 @@ fn type_keys(session: &mut Session, keys: &str) {
 }
 
 #[test]
+fn direct_english_never_restores_a_sent_word() {
+    let words = qingjian_dictionary::WordList::parse(
+        "OK\tok\t5140\nokay\tokay\t4230\nhello\thello\t4720\n",
+    )
+    .unwrap();
+    let engine =
+        Engine::new(Dictionary::from_path(sample("dict.tsv")).unwrap()).with_english(words);
+    let mut session = Session::new(
+        engine,
+        sample("wubi86.tsv"),
+        sample(""),
+        std::env::temp_dir(),
+    );
+    session.set_english_mode(true);
+    let frame = session.suggest_english("ok");
+    assert!(frame.preedit.is_empty() && frame.commit.is_empty());
+    assert_eq!(frame.candidates[0].text, "ok");
+    assert!(frame.candidates.iter().any(|c| c.text == "OK"));
+    let deleted = session.backspace(false);
+    assert!(
+        deleted.preedit.is_empty() && deleted.commit.is_empty() && deleted.candidates.is_empty()
+    );
+    for typed in ["ok", "OK", "Ok", "oK", "hello", "xYz"] {
+        let frame = session.suggest_english(typed);
+        assert_eq!(frame.candidates[0].text, typed);
+        assert_eq!(
+            frame.candidates.iter().filter(|c| c.text == typed).count(),
+            1
+        );
+        assert!(session.commit_raw().commit.is_empty());
+    }
+    for _ in 0..2 {
+        let frame = session.suggest_english("ok");
+        let index = frame
+            .candidates
+            .iter()
+            .position(|c| c.text == "okay")
+            .unwrap();
+        assert_eq!(session.select(index).commit, "okay");
+    }
+    session.suggest_english("ok");
+    assert!(session.set_english_mode(false).commit.is_empty());
+    assert!(session.suggest_english("ok").candidates.is_empty());
+    type_keys(&mut session, "niha");
+    assert_eq!(session.push('o').candidates[0].text, "你好");
+}
+
+#[test]
 fn selecting_first_candidate_commits_and_clears() {
     let mut session = session();
     type_keys(&mut session, "niha");
@@ -293,6 +341,8 @@ fn clearing_offers_an_undo_until_text_comes_back() {
     assert_eq!(frame.candidates.len(), 1);
     assert_eq!(frame.candidates[0].text, "撤销");
     assert!(frame.candidates[0].undo);
+    assert!(session.should_dismiss_offer(false));
+    assert!(session.should_dismiss_offer(true));
     assert!(frame.to_json().contains(r#""undo":true"#));
     // 删完光标前是空的，壳问补全时留着
     let refreshed = session.complete("");

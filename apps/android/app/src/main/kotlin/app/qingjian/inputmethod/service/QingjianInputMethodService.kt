@@ -62,6 +62,7 @@ import app.qingjian.inputmethod.settings.page.PageActivity
 import app.qingjian.inputmethod.settings.page.VoiceSettingsActivity
 import app.qingjian.inputmethod.translate.QuickTranslate
 import app.qingjian.inputmethod.verification.Presenter
+import app.qingjian.inputmethod.voice.SpeechModels
 import app.qingjian.inputmethod.voice.VoiceInput
 import kotlin.concurrent.thread
 
@@ -193,7 +194,14 @@ class QingjianInputMethodService :
         ClipboardSync.apply(this)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        SpeechModels.clear()
+    }
+
     override fun onDestroy() {
+        voice.cancel()
+        SpeechModels.clear()
         AppLog.info("ime destroy")
         clipboardWatcher.stop()
         paste.stop()
@@ -272,6 +280,7 @@ class QingjianInputMethodService :
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        panel?.bar?.dismissNotice()
         paste.hide()
         panel?.clearInlineSuggestions()
         composer.directInput = attribute.wantsDirectInput()
@@ -331,6 +340,7 @@ class QingjianInputMethodService :
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         voice.cancel()
+        panel?.bar?.dismissNotice()
         closeEditor()
         panel?.close()
         paste.hide()
@@ -364,9 +374,10 @@ class QingjianInputMethodService :
         selectionEnd = maxOf(newSelStart, newSelEnd)
         panel?.refreshEdit()
         if (editor != null) return
+        if (newSelStart != newSelEnd || newSelStart == 0 || candidatesEnd != -1) composer.dismissEnglish()
         val moved = newSelStart != candidatesEnd || newSelEnd != candidatesEnd
         if (candidatesEnd != -1 && moved) composer.onCursorMovedAway()
-        if (candidatesEnd == -1 && newSelStart == newSelEnd) composer.refreshCompletions()
+        if (candidatesEnd == -1 && newSelStart == newSelEnd) composer.refreshCompletions(movedBack = newSelStart < oldSelStart)
     }
 
     // 编辑条开着时打的字进编辑条
@@ -488,10 +499,10 @@ class QingjianInputMethodService :
 
     override fun openSymbolPanel() = openPanel(PanelKind.SYMBOLS)
 
-    override fun onToolbar(tool: ToolbarTool) = when (tool) {
+    override fun onToolbar(tool: ToolbarTool): Unit = when (tool) {
         ToolbarTool.EMOJI -> openPanel(PanelKind.EMOJI)
         ToolbarTool.KEYBOARDS -> openPanel(PanelKind.KEYBOARDS)
-        ToolbarTool.VOICE -> voiceInput()
+        ToolbarTool.VOICE -> voice.startFromButton()
         ToolbarTool.SYMBOLS -> openPanel(PanelKind.SYMBOLS)
         ToolbarTool.CLIPBOARD -> clipboard()
         ToolbarTool.TRANSLATE -> toggleTranslate()
@@ -643,13 +654,13 @@ class QingjianInputMethodService :
         )
     }
 
-    private fun onHideKeyboard() = requestHideSelf(0)
+    override fun hideKeyboard() = requestHideSelf(0)
 
-    private fun onBottomAction(action: BottomAction) = when (action) {
+    private fun onBottomAction(action: BottomAction): Unit = when (action) {
         BottomAction.SWITCH_INPUT_METHOD -> switchInputMethod()
-        BottomAction.VOICE -> voiceInput()
+        BottomAction.VOICE -> voice.startFromButton()
         BottomAction.CLIPBOARD -> clipboard()
-        BottomAction.HIDE_KEYBOARD -> onHideKeyboard()
+        BottomAction.HIDE_KEYBOARD -> hideKeyboard()
         BottomAction.NONE -> Unit
     }
 
@@ -742,14 +753,9 @@ class QingjianInputMethodService :
         if (::editors.isInitialized) editors.close()
     }
 
-    /** 工具栏的话筒、全面屏底栏的语音键：点一下开始说，说完点「完成」。 */
-    private fun voiceInput() {
-        voice.start(holding = false)
-    }
-
     override fun onVoiceHold(): Boolean = voice.start(holding = true)
 
-    override fun onVoiceDrag(screenX: Float, screenY: Float) = voice.drag(screenX, screenY)
+    override fun onVoiceDrag(x: Float, y: Float) = voice.drag(x, y)
 
     override fun onVoiceRelease(cancel: Boolean) = voice.release(cancel)
 
@@ -763,22 +769,19 @@ class QingjianInputMethodService :
     override fun openVoicePanel(actions: VoicePanel.Actions): VoicePanel? =
         panel?.openVoice((editor?.enterLabel ?: enterLabel) ?: getString(R.string.voice_done), actions)
 
-    override fun hideKeyboard() = onHideKeyboard()
+    override fun closeVoicePanel() { panel?.close() }
 
-    override fun closeVoicePanel() {
-        panel?.close()
+    override fun prepareVoice() {
+        panel?.bar?.dismissNotice()
+        composer.prepareVoice()
     }
 
-    override fun prepareVoice() = composer.prepareVoice()
-
-    // 走 [connection]：快捷翻译、常用语编辑条开着时字进编辑条
-    override fun composeVoice(text: String) {
-        val connection = connection ?: return
-        connection.setComposingText(text, 1)
-        if (text.isEmpty()) connection.finishComposingText()
+    override fun commitVoice(text: String, original: String?) {
+        val undo = composer.commitVoice(text, original) ?: return
+        panel?.bar?.showNotice(getString(R.string.voice_corrected)) {
+            if (!undo.restore(connection)) toast(getString(R.string.voice_undo_expired))
+        }
     }
-
-    override fun commitVoice(text: String) = composer.commitVoice(text)
 
     override fun performVoiceAction() {
         if (editor == null && enterLabel != null) performEditorAction()

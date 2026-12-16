@@ -56,8 +56,8 @@ internal object Native {
     /** 删除键上划清掉了光标前的 [text]（壳已经删了）：帧里放一个「撤销」，选它原样放回。 */
     external fun cleared(handle: Long, text: String): String?
 
-    /** 候选条上放着上屏名字后的电话邮箱、或清空后的「撤销」：删除键、重输键先只收起它们。 */
-    external fun hasOffer(handle: Long): Boolean
+    /** 重输可收起普通联想。退格仅在电话邮箱或清空撤销出现时优先收起。 */
+    external fun shouldDismissOffer(handle: Long, retype: Boolean): Boolean
 
     /** 九宫格方案开关；[fourteen] 是十四键（同一个方案，只换并键的码）。 */
     external fun setNineKey(handle: Long, on: Boolean, fourteen: Boolean): String?
@@ -94,7 +94,9 @@ internal object Native {
     external fun space(handle: Long): String?
 
     /** 不在组句时按光标前的文字给补全（邮箱后缀），放在帧的候选里。 */
-    external fun complete(handle: Long, beforeCursor: String): String?
+    external fun complete(handle: Long, beforeCursor: String, deleted: Boolean): String?
+
+    external fun suggestEnglish(handle: Long, typed: String): String?
 
     external fun reset(handle: Long)
 
@@ -280,6 +282,16 @@ internal object Native {
 
     /** 「语音识别」页的测试连接，阻塞到有结果，只能在后台线程调；回 `{ok, message}`。 */
     external fun voiceTest(settings: String): String?
+
+    external fun correctDictation(text: String, level: Int, vocabulary: String, directory: String): String?
+
+    external fun validDictationVocabulary(text: String): Boolean
+
+    external fun voiceOutput(handle: Long, text: String): String?
+
+    external fun formatDictation(
+        text: String, punctuation: Boolean, numbers: Boolean, dates: Boolean, deduplicate: Boolean, period: Boolean,
+    ): String?
 
     /** Rust 侧的识别方（云端、离线模型）能不能用。 */
     external fun voiceAvailable(handle: Long): Boolean

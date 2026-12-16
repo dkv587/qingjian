@@ -13,6 +13,8 @@ import app.qingjian.inputmethod.settings.storage.StorageGroup
 import app.qingjian.inputmethod.settings.storage.StorageUsage
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.settings.widget.Sheet
+import app.qingjian.inputmethod.voice.SpeechPack
+import app.qingjian.inputmethod.voice.SpeechTransfer
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -34,6 +36,20 @@ class StorageActivity : PageActivity() {
         StorageGroup.LOGS to (R.string.storage_logs to 0xFFAE8264.toInt()),
         StorageGroup.OTHER to (R.string.storage_other to 0xFF91999E.toInt()),
     )
+
+    private val transferChanged: () -> Unit = {
+        if (SpeechTransfer.active == null) refresh()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        SpeechTransfer.observe(transferChanged)
+    }
+
+    override fun onStop() {
+        SpeechTransfer.remove(transferChanged)
+        super.onStop()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -103,8 +119,14 @@ class StorageActivity : PageActivity() {
             clean.isEmpty() -> R.string.storage_empty
             else -> R.string.storage_cleanup
         }
-        return listOf(
+        val packs = SpeechPack.entries.filter { it != SpeechPack.LIGHT && it.installed(this) }.map { pack ->
+            ui.link(pack.title, getString(R.string.voice_pack_delete), enabled = !busy && SpeechTransfer.active == null) {
+                confirmPackRemoval(ui, pack)
+            }
+        }
+        return listOfNotNull(
             ui.group(null, listOf(breakdown), if (current.incomplete) getString(R.string.storage_incomplete) else null),
+            if (packs.isEmpty()) null else ui.group(getString(R.string.voice_pack_space), packs),
             ui.group(getString(status), clean.ifEmpty { listOf(ui.row(R.string.storage_safe, R.string.storage_policy)) },
                 if (clean.isEmpty()) null else getString(R.string.storage_policy)),
             ui.intro(R.string.storage_note),

@@ -75,3 +75,27 @@ fn follow_ups_follow_traditional_output() {
     assert_eq!(engine.commit_follow_up("了"), "了");
     assert_eq!(engine.follow_ups(8), ["吧"]);
 }
+
+#[test]
+fn deletion_restores_context_without_learning_the_deleted_transition() {
+    let mut engine = follow_engine();
+    commit_first(&mut engine, "kaifa");
+    engine.commit_follow_up("了");
+    let (suffix, words) = engine.follow_ups_after_delete("之前开发", 8).unwrap();
+    assert_eq!(suffix, "开发");
+    assert_eq!(words, ["了", "者"]);
+    assert_eq!(engine.follow_ups(8), words);
+    engine.commit_follow_up("咖啡");
+    assert!(
+        engine
+            .follow_ups_after_delete("开发", 8)
+            .unwrap()
+            .1
+            .contains(&"咖啡".to_string())
+    );
+    assert_eq!(engine.follow_ups_after_delete("了", 8).unwrap().1, ["吧"]);
+    for text in ["开发！", "开发a", "开发 ", "开发🙂", ""] {
+        assert!(engine.follow_ups_after_delete(text, 8).is_none());
+        assert!(engine.follow_ups(8).is_empty());
+    }
+}

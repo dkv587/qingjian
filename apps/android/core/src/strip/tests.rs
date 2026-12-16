@@ -23,6 +23,7 @@ fn candidate(text: &str, senses: &[(Option<&'static str>, &str, bool)]) -> Frame
         forgettable: true,
         cloud: false,
         contact: false,
+        follow_up: false,
         undo: false,
         diff: Vec::new(),
     }
@@ -209,7 +210,7 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
     .unwrap();
     session.set_options(&options);
     let mut follow_up = session.clear();
-    follow_up.candidates = vec![candidate("好", &[])];
+    follow_up.candidates = vec![candidate("好", &[]), candidate("们", &[])];
     session.push('n');
     let frame = session.push('i');
     for entry in appearance::themes() {
@@ -248,6 +249,13 @@ fn board_strip_follows_language_setting_and_keeps_hits_below_preedit() {
                 assert_eq!(next.hits[0].height, first.height);
                 assert_eq!(next.words[0].y, word.y);
                 assert_eq!(next.words[0].size, word.size);
+
+                let plain = painter
+                    .paint(None, 4.0, dark, session.hide_glosses)
+                    .unwrap();
+                assert_eq!(plain.words[0].color, plain.words[1].color);
+                assert_eq!(plain.hits[0].y, next.hits[0].y);
+                assert_eq!(plain.hits[0].width, next.hits[0].width);
             }
         }
     }

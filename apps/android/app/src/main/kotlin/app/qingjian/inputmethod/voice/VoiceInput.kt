@@ -1,6 +1,7 @@
 package app.qingjian.inputmethod.voice
 
 import android.content.Context
+import android.view.inputmethod.InputConnection
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.panel.VoicePanel
@@ -21,11 +22,17 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
         /** 开始说话前：组句落下，识别出的字接在后面。 */
         fun prepareVoice()
 
+        val connection: InputConnection?
+
         /** 说话途中听出来的字：放进输入框、处在编辑中；空串撤掉。 */
-        fun composeVoice(text: String)
+        fun composeVoice(text: String) {
+            val current = connection ?: return
+            current.setComposingText(text, 1)
+            if (text.isEmpty()) current.finishComposingText()
+        }
 
         /** 最终结果上屏（经 Core），替换掉编辑中的那段。 */
-        fun commitVoice(text: String)
+        fun commitVoice(text: String, original: String?)
 
         /** 执行输入框的回车动作（发送、搜索）；没有动作时什么都不做。 */
         fun performVoiceAction()
@@ -44,8 +51,11 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
     private var recognizer: VoiceRecognizer? = null
     private var panel: VoicePanel? = null
     private var after = After.NOTHING
+    private var preview = ""
 
     val active: Boolean get() = recognizer != null
+
+    fun startFromButton() { start(holding = false) }
 
     /** 开始说话；[holding] 是按着空格说。返回开没开起来：不能用、要先申请权限都是 false。 */
     fun start(holding: Boolean): Boolean {
@@ -74,22 +84,26 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
             return false
         }
         host.prepareVoice()
-        val panel = host.openVoicePanel(this) ?: return false
+        // 权限、路由与长按均已确认。首帧回调在主线程排队，可与面板创建并行。
+        picked.start(this)
+        val panel = host.openVoicePanel(this) ?: run {
+            picked.cancel()
+            return false
+        }
         panel.offline = route == VoiceRoute.LOCAL
         panel.holding = holding
         this.panel = panel
         after = After.NOTHING
         recognizer = picked
-        picked.start(this)
         return true
     }
 
-    /** 按着空格说时手指挪到了屏幕上的这一点。 */
-    fun drag(screenX: Float, screenY: Float) {
-        panel?.takeIf { it.holding }?.track(screenX, screenY)
+    /** 手指在面板里的位置，包含松手的最后一帧。 */
+    fun drag(x: Float, y: Float) {
+        panel?.takeIf { it.holding }?.track(x, y)
     }
 
-    /** 按着空格的手指抬起：松在「撤回输入」上撤回，松在右边那块上上屏并执行回车动作，别处只是说完。[cancel] 是手指被系统收走。 */
+    /** 按着空格的手指抬起：松在「撤回」上撤回，松在右边那块上上屏并执行回车动作，别处只是说完。[cancel] 是手指被系统收走。 */
     fun release(cancel: Boolean) {
         val panel = panel?.takeIf { it.holding } ?: return
         panel.holding = false
@@ -106,8 +120,20 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
             hide -> After.HIDE
             else -> After.NOTHING
         }
-        panel?.recognizing = true
+        panel?.showProgress(after == After.NOTHING && preview.isNotBlank())
         recognizer.finish()
+    }
+
+    /** 只有普通结束可以提前保留当前文字。发送、搜索等动作必须等最终结果。 */
+    override fun acceptPreview() {
+        if (!active || after != After.NOTHING || preview.isBlank()) return
+        val current = recognizer ?: return
+        if (current is OfflineRecognizer) {
+            onFinal(current.acceptPreview())
+        } else {
+            current.cancel()
+            onFinal(preview)
+        }
     }
 
     /** 不要这一段（撤回、返回键、换输入框、收起键盘）：编辑中的字撤掉。 */
@@ -122,16 +148,21 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
     fun cancel() = onCancel()
 
     override fun onPartial(text: String) {
-        if (active) host.composeVoice(text)
+        if (!active) return
+        preview = text
+        host.composeVoice(text)
     }
 
     override fun onFinal(text: String) {
         val then = after
+        val original = (recognizer as? OfflineRecognizer)?.beforeCorrection
         end()
         if (text.isBlank()) {
             host.composeVoice("")
         } else {
-            host.commitVoice(text)
+            // 直接发送或收起键盘时没有机会撤销，沿用整理后的原文。
+            if (then == After.NOTHING) host.commitVoice(text, original)
+            else host.commitVoice(original ?: text, null)
             if (then == After.ACTION) host.performVoiceAction()
         }
         if (then == After.HIDE) host.hideKeyboard()
@@ -143,11 +174,16 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
         host.toast(message)
     }
 
+    override fun onReady() {
+        panel?.ready()
+    }
+
     override fun onLevel(level: Float) {
         panel?.addLevel(level)
     }
 
     private fun end() {
+        preview = ""
         recognizer = null
         panel = null
         after = After.NOTHING

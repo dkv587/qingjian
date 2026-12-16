@@ -23,6 +23,10 @@ pub struct FrameCandidate {
     /// 是通讯录里的名字：候选条在词的右上角画一个人头。
     pub contact: bool,
 
+    /// 上屏后的联想词，与同一行的联系人详情、邮箱等补全分开。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub follow_up: bool,
+
     /// 清空后的撤销操作，和普通的「撤销」候选词分开。
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub undo: bool,
@@ -41,6 +45,7 @@ impl FrameCandidate {
             forgettable: false,
             cloud: false,
             contact: false,
+            follow_up: false,
             undo: false,
             diff: Vec::new(),
         }
@@ -70,6 +75,7 @@ impl From<&Candidate> for FrameCandidate {
             forgettable: candidate.kind.forgettable(),
             cloud: candidate.kind == CandidateKind::Cloud,
             contact: false,
+            follow_up: false,
             undo: false,
             diff: Vec::new(),
         }

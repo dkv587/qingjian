@@ -16,6 +16,7 @@ import android.widget.LinearLayout
 import app.qingjian.inputmethod.candidates.CandidateBarView
 import app.qingjian.inputmethod.candidates.CandidateGrid
 import app.qingjian.inputmethod.candidates.StripSource
+import app.qingjian.inputmethod.candidates.defaultHighlight
 import app.qingjian.inputmethod.candidates.grid.GridPinyin
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.keyboard.BottomActionsView
@@ -120,8 +121,9 @@ class InputPanel(
     }
 
     fun showComposition(preedit: String, candidates: List<Candidate>) {
-        bar.show(preedit, candidates)
-        landscape?.words?.show(preedit, candidates)
+        val highlight = candidates.defaultHighlight(settings.highlightFirstFollowUp)
+        bar.show(preedit, candidates, highlight)
+        landscape?.words?.show(preedit, candidates, highlight)
     }
 
     // 顶排按键的气泡要画到候选条上，一路都不裁子视图
@@ -275,7 +277,14 @@ class InputPanel(
     /** 盖上语音面板：右边那块写 [actionLabel]，点各块接回 [actions]。 */
     fun openVoice(actionLabel: String, actions: VoicePanel.Actions): VoicePanel {
         close()
-        return VoicePanel(context, palette, actionLabel, actions).also { cover(PanelKind.VOICE, it) }
+        return VoicePanel(
+            context, palette, actionLabel, actions, bar.barHeight,
+            revealKeys = { allowPreview ->
+                main.visibility = View.VISIBLE
+                keyboard.showVoiceFinish(allowPreview)
+            },
+            hitsSpace = keyboard::onSpaceFace,
+        ).also { cover(PanelKind.VOICE, it) }
     }
 
     private fun cover(kind: PanelKind, panel: View) {
@@ -285,7 +294,7 @@ class InputPanel(
         panelView = panel
         openPanel = kind
         handFrame?.fullPanel = when (kind) {
-            PanelKind.CANDIDATES, PanelKind.SYMBOLS, PanelKind.EMOJI -> false
+            PanelKind.CANDIDATES, PanelKind.SYMBOLS, PanelKind.EMOJI, PanelKind.VOICE -> false
             else -> true
         }
         overlay?.bringToFront()
@@ -335,6 +344,7 @@ class InputPanel(
     /** 回到键盘；没开面板时什么都不做。 */
     fun close() {
         bottomActions?.visibility = if (settings.fullscreenAdapt) View.VISIBLE else View.GONE
+        if (openPanel == PanelKind.VOICE) keyboard.showVoiceFinish(false)
         panelView?.let(stack::removeView)
         panelView = null
         openPanel = null

@@ -36,6 +36,7 @@ class KeyboardView(
     /** 工具箱中的按键气泡、上滑、滑行、空格移光标从下一次触摸生效。 */
     fun updateGestures(next: Settings) {
         settings = next
+        invalidate()
     }
 
     interface Listener {
@@ -60,8 +61,8 @@ class KeyboardView(
         /** 按住空格不动到点（开着「长按空格说话」）：开始说话，返回开没开起来；没开起来照旧进挪光标。 */
         fun onVoiceHold(): Boolean
 
-        /** 按着空格说话时手指挪到了屏幕上 ([screenX], [screenY])：语音面板按它亮起撤回或发送。 */
-        fun onVoiceDrag(screenX: Float, screenY: Float)
+        /** 按着空格说话时手指挪到了面板上的 ([x], [y])：语音面板按它亮起撤回或发送。 */
+        fun onVoiceDrag(x: Float, y: Float)
 
         /** 按着空格说话的手指抬起（松在哪块上由语音面板定）；[cancel] 是手指被系统收走。 */
         fun onVoiceRelease(cancel: Boolean)
@@ -243,7 +244,16 @@ class KeyboardView(
         invalidate()
     }
 
+    fun showVoiceFinish(enabled: Boolean) {
+        painter.voiceFinish = enabled
+        invalidate()
+    }
+
+    fun onSpaceFace(x: Float, y: Float) =
+        slots.any { it.key is Key.Space && it.bounds.contains(x - left, y - top) }
+
     override fun onDraw(canvas: Canvas) {
+        painter.voiceHoldSpace = settings.voiceHoldSpace
         for (slot in slots) painter.drawKey(canvas, slot, down = pressed.containsValue(slot))
         if (side.enabled) painter.drawSide(canvas, side)
         val flicking = flickSlot?.takeIf { flickArmed }
@@ -357,6 +367,7 @@ class KeyboardView(
                 val choosing = pointer == longPressPointer && choicePopup.showing
                 val movedCursor = pointer == spacePointer && cursorMode
                 val spoke = pointer == spacePointer && voiceMode
+                if (spoke) trackVoice(event)
                 if (pointer == spacePointer) {
                     timer.removeCallbacks(spaceHold)
                     spacePointer = -1
@@ -445,7 +456,8 @@ class KeyboardView(
         }
         if (spacePointer == flickPointer) {
             if (cursorMode || voiceMode) return
-            timer.removeCallbacks(spaceHold)
+            // 九键空格带 0 角标，轻微上移未越过上滑阈值时仍可长按。
+            if (up > metrics.density * FLICK_DP) timer.removeCallbacks(spaceHold)
         }
         if (longPressPointer == flickPointer) {
             timer.removeCallbacks(longPress)
@@ -523,19 +535,17 @@ class KeyboardView(
         if (spacePointer < 0 || cursorMode || voiceMode || (flickArmed && spacePointer == flickPointer)) return
         if (settings.voiceHoldSpace && listener.onVoiceHold()) {
             voiceMode = true
-            Haptics.hold(context)
             invalidate()
             return
         }
         if (settings.spaceCursor) enterCursorMode()
     }
 
-    /** 按着空格说话：手指挪到哪儿交给语音面板（它盖在键盘上，按屏幕坐标对）。 */
+    /** 按着空格说话：手指挪到哪儿交给语音面板（它盖在键盘上，共享面板坐标，悬浮时不重复缩放）。 */
     private fun trackVoice(event: MotionEvent) {
         val at = event.findPointerIndex(spacePointer)
         if (at < 0) return
-        getLocationOnScreen(screenLocation)
-        listener.onVoiceDrag(screenLocation[0] + event.getX(at), screenLocation[1] + event.getY(at))
+        listener.onVoiceDrag(left + event.getX(at), top + event.getY(at))
     }
 
     /** 按住空格到点：进挪光标。 */

@@ -45,6 +45,7 @@ internal class LandscapeGrid(
     private var row = 1f
     private var column = 1f
     private var pressedIndex = -1
+    private var defaultHighlight = -1
     private var grid: CandidateRows? = null
     private var dirty = true
 
@@ -73,7 +74,7 @@ internal class LandscapeGrid(
                 if (y >= end) break
                 val x = column * cell.column
                 card.set(x + density, y + density, x + column * cell.span - density, y + row - density)
-                val selected = pressedIndex == cell.index || (!quick && cell.index == 0 && pressedIndex < 0)
+                val selected = pressedIndex == cell.index || (!quick && cell.index == defaultHighlight && pressedIndex < 0)
                 if (selected) {
                     fill.color = ColorUtils.setAlphaComponent(highlight, if (palette.dark) 48 else 25)
                     canvas.drawRoundRect(card, 8 * density, 8 * density, fill)
@@ -153,7 +154,8 @@ internal class LandscapeGrid(
         sheet.invalidate()
     }
 
-    fun show(preedit: String, candidates: List<Candidate>) {
+    fun show(preedit: String, candidates: List<Candidate>, highlight: Int) {
+        defaultHighlight = highlight
         val undo = candidates.singleOrNull()?.undo == true
         quick = preedit.isEmpty() && (candidates.isEmpty() || undo)
         words = if (quick) common else candidates.map { it.text }

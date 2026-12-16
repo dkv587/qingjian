@@ -18,14 +18,17 @@ class EngineRecognizer(private val context: Context, private val engine: Engine)
     override fun start(listener: VoiceRecognizer.Listener) {
         this.listener = listener
         engine.voiceStart(Microphone.SAMPLE_RATE)
-        microphone.start(listener, { fail(context.getString(R.string.voice_mic_failed)) }, engine::voiceFeed)
+        microphone.start(
+            listener,
+            onFailure = { fail(context.getString(R.string.voice_mic_failed)) },
+            onChunk = { samples -> main.post { if (this.listener != null) engine.voiceFeed(samples) } },
+            onEnd = { main.post { if (this.listener != null) engine.voiceFinish() } },
+        )
         main.postDelayed(poll, POLL_MS)
     }
 
     override fun finish() {
-        if (!microphone.recording) return
-        microphone.stop()
-        engine.voiceFinish()
+        microphone.finish()
     }
 
     override fun cancel() {
@@ -60,7 +63,7 @@ class EngineRecognizer(private val context: Context, private val engine: Engine)
 
     /** 收尾：录音线程跟着停（出错、服务端先结束时也得停，不然麦克风一直开着）。 */
     private fun stop() {
-        microphone.stop()
+        microphone.cancel()
         main.removeCallbacks(poll)
         listener = null
     }

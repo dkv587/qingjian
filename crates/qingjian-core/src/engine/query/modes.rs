@@ -118,14 +118,19 @@ impl Engine {
         }
     }
 
-    /// 英文模式：敲的字母原样显示，候选是英文词表的精确词、前缀补全与拼错纠正（见 [`english::suggest`]），
-    /// 词表没装就没有候选。emoji 照配，但排在所有词后面：选词靠上下键，emoji 夹在词中间会挡路。
-    pub(in crate::engine) fn query_english(
-        &self,
-        scope: &str,
-        rest: String,
-        start: Instant,
-    ) -> Query {
+    /// 直接上屏的英文只查词，不建立组句。原样拼写始终在首位，允许大小写不同的词并列。
+    pub fn english_completions(&self, typed: &str) -> CandidateList {
+        if typed.is_empty() || !typed.bytes().all(|b| b.is_ascii_alphabetic()) {
+            return CandidateList::default();
+        }
+        let mut items = self.english_suggestions(typed);
+        items.retain(|item| item.text != typed);
+        items.insert(0, self.english_candidate(typed));
+        CandidateList { items }
+    }
+
+    /// 精确词、前缀补全与拼错纠正。表情排在所有词后面，避免打断连续选词。
+    fn english_suggestions(&self, scope: &str) -> Vec<Candidate> {
         let mut items: Vec<Candidate> = english::suggest(
             &self.english_lists(),
             scope,
@@ -137,6 +142,16 @@ impl Engine {
         .collect();
         self.insert_emoji(&mut items);
         items.sort_by_key(|c| c.kind.follows_word());
+        items
+    }
+
+    pub(in crate::engine) fn query_english(
+        &self,
+        scope: &str,
+        rest: String,
+        start: Instant,
+    ) -> Query {
+        let items = self.english_suggestions(scope);
         Query {
             segmentations: Vec::new(),
             spelled: 0,

@@ -55,6 +55,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     private var preedit = ""
 
     private val editor = EditorComposition()
+    private val englishInput = EnglishInput()
 
     /** 中文拼音只在候选条显示，输入框里只放已经选好的词。 */
     private val stripOnlyPinyin: Boolean get() = chinese && !directInput && !zhuyin && !wubi && !expression
@@ -67,6 +68,9 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 候选条上是补全（邮箱后缀），见 [refreshCompletions]。 */
     private var completing = false
+
+    /** 退格由应用异步执行，等选区回调确认后再取剩余上文。 */
+    private var awaitingDelete = false
 
     /** 删除键按下时在组句（见 [onBackspaceDown]）。 */
     private var backspaceComposing = false
@@ -159,11 +163,11 @@ class Composer(private val engine: Engine, private val host: Host) {
             if (engine.ready) apply(engine.setOptions(value))
         }
 
-    /** 英文键盘也组句给英文词候选；关了字母直接上屏。 */
+    /** 英文始终直接上屏，开关只管是否显示补全。 */
     var englishCandidates = true
 
-    /** 敲的字母进组句：中文、日语总是进，英文看 [englishCandidates]。 */
-    private val composesLetters: Boolean get() = !directInput && (chinese || japanese || englishCandidates)
+    /** 只有中文和日语的字母需要组句。 */
+    private val composesLetters: Boolean get() = !directInput && !english
 
     private val composing: Boolean get() = preedit.isNotEmpty()
 
@@ -188,7 +192,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
         val letters = engine.decodeSwipe(input)
         if (letters.isEmpty()) return
-        commit(
+        typeLetters(
             when (host.shift) {
                 ShiftState.LOCKED -> letters.uppercase()
                 ShiftState.ONCE -> letters.replaceFirstChar { it.uppercase() }
@@ -199,24 +203,23 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     fun onKey(key: Key, repeat: Boolean = false) {
-        // 候选条上放着电话邮箱、上屏后联想词或「撤销」时，删除、重输先只收起它们，不动输入框里的字
-        if ((key == Key.Backspace || key == Key.Clear) && !composing && completing && engine.hasOffer()) {
+        awaitingDelete = false
+        if (englishInput.active && key !is Key.Letter && key != Key.Shift && key != Key.Backspace) {
+            dismissEnglish()
+        }
+        if ((key == Key.Backspace || key == Key.Clear) && !composing && completing &&
+            engine.shouldDismissOffer(retype = key == Key.Clear)
+        ) {
             apply(engine.clear())
             return
         }
         when (key) {
             is Key.Letter -> when {
-                // 英文的大小写跟着敲的走（`Compa` 出 Company），验证码这类大小写混着的串也在组句里敲
-                english && (composing || (engine.ready && composesLetters)) -> {
-                    apply(engine.push((if (host.shift.on) key.char.uppercaseChar() else key.char).code))
-                    consumeShift()
-                }
-
                 composing || (engine.ready && composesLetters && !host.shift.on) ->
                     apply(engine.push(key.char.code))
 
                 else -> {
-                    commit(if (host.shift.on) key.label.uppercase() else key.label)
+                    typeLetters(if (host.shift.on) key.label.uppercase() else key.label)
                     consumeShift()
                 }
             }
@@ -251,8 +254,7 @@ class Composer(private val engine: Engine, private val host: Host) {
                     !composing -> Unit
                     // 敲邮箱：@ 前的字母是用户名，原样落下，不顶首选
                     key.text == "@" && !zhuyin -> apply(engine.commitRaw())
-                    // 英文同空格：数字、标点前落下敲的字母，不换成候选（验证码、型号这类串不是词）
-                    english || plainPunctuation -> apply(engine.commitRaw())
+                    plainPunctuation -> apply(engine.commitRaw())
                     else -> selectFirst()
                 }
                 // 中文标点键：Core 按设置转全角（引号成对、数字后的点保持半角）或原样
@@ -271,8 +273,7 @@ class Composer(private val engine: Engine, private val host: Host) {
 
             Key.Clear -> if (composing) apply(engine.clear())
 
-            // 拼音、日语组句里的大写字母另有含义，组句中只有英文能换大小写
-            Key.Shift -> if (!composing || english) toggleShift()
+            Key.Shift -> if (!composing) toggleShift()
 
             Key.Backspace -> if (composing || (repeat && backspaceComposing)) {
                 // 组句还在，或者按住的那一笔是从组句里开始的：交给引擎判断（issue #932 ——
@@ -281,18 +282,11 @@ class Composer(private val engine: Engine, private val host: Host) {
                 // 后面自动重复的那几下就白删了，按住只删得掉第一个字。
                 apply(engine.backspace(repeat))
             } else {
+                awaitingDelete = completing
                 deleteBackward()
             }
 
-            is Key.Space -> when {
-                !composing -> commit(" ")
-                chinese || japanese -> apply(engine.space())
-                // 英文模式：敲的字母原样上屏，空格照给
-                else -> {
-                    apply(engine.commitRaw())
-                    commit(" ")
-                }
-            }
+            is Key.Space -> if (composing) apply(engine.space()) else commit(" ")
 
             is Key.Enter -> when {
                 composing -> settle()
@@ -382,15 +376,30 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 开始说话前：组句落下（同回车），识别出的字接在后面。 */
     fun prepareVoice() {
+        dismissEnglish()
         if (composing) settle()
     }
 
     /** 识别出的字上屏：过引擎（繁体输出、输入历史与统计）；不过引擎的输入框与引擎没装好时原样上屏。 */
-    fun commitVoice(text: String) {
-        if (engine.ready && !directInput) apply(engine.commitVoice(text)) else commit(text)
+    internal fun commitVoice(text: String, original: String?): VoiceUndo? {
+        if (!engine.ready || directInput) {
+            commit(original ?: text)
+            return null
+        }
+        val frame = engine.commitVoice(if (privateInput) original ?: text else text)
+        apply(frame)
+        if (original == null || privateInput) return null
+        val prior = engine.voiceOutput(original) ?: return null
+        return VoiceUndo.capture(host.connection ?: return null, frame.commit, prior)
     }
 
-    fun select(index: Int) = apply(engine.select(index))
+    fun select(index: Int) = choose { engine.select(index) }
+
+    private fun choose(select: () -> Frame) {
+        if (!englishInput.active) return apply(select())
+        val frame = host.connection?.let { englishInput.choose(it, select) }
+        apply(frame ?: engine.clear())
+    }
 
     /** 展开面板里点了「全部 / 单字」。 */
     fun toggleSingleChars() = apply(engine.toggleSingleChars(), gridPinyin.choices)
@@ -410,7 +419,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         if (composing) apply(engine.moveCaret(index))
     }
 
-    fun selectTranslation(index: Int, sense: Int) = apply(engine.selectTranslation(index, sense))
+    fun selectTranslation(index: Int, sense: Int) = choose { engine.selectTranslation(index, sense) }
 
     /** 拼音列：组句中点的是拼音（定下这个音节），平时点的是标点。 */
     fun onSideItem(item: String) {
@@ -430,6 +439,7 @@ class Composer(private val engine: Engine, private val host: Host) {
         when {
             // 全键盘长按选小写 = 照常敲这个字母
             letter != null && !nineKey && !fourteenKey -> onKey(Key.Letter(letter))
+            english && text.singleOrNull()?.let { it in 'A'..'Z' } == true -> typeLetters(text)
             composing && letter != null && engine.ready -> apply(engine.push(letter.code))
             else -> onKey(Key.Text(text, punct = text.singleOrNull()?.takeIf { it in FULL_WIDTH_HINTS }))
         }
@@ -463,17 +473,40 @@ class Composer(private val engine: Engine, private val host: Host) {
         repeat(abs(steps)) { host.sendKey(code) }
     }
 
+    private fun typeLetters(text: String) {
+        if (host.connection?.commitText(text, 1) != true) return
+        if (english && englishCandidates && !directInput && engine.ready) refreshCompletions(false, typed = true)
+    }
+
+    fun dismissEnglish() {
+        if (englishInput.active) apply(engine.clear())
+    }
+
     /**
      * 光标停下（上屏、删字、挪光标之后）且不在组句：按光标前的文字问 Core 有没有补全（「用户名@」后的邮箱后缀），
      * 有就放在候选条上，选中走 [select]。只显示、不写输入框，所以不会再触发光标变化。
      */
-    fun refreshCompletions() {
+    fun refreshCompletions(movedBack: Boolean, typed: Boolean = false) {
+        val deleted = awaitingDelete && movedBack
+        awaitingDelete = false
         if (composing || !engine.ready) return
         val before = host.connection?.getTextBeforeCursor(COMPLETION_CONTEXT, 0)?.toString().orEmpty()
-        if (!completing && '@' !in before && before.lastOrNull()?.let(engine::mayEndCalculation) != true) return
-        val frame = engine.complete(before)
-        completing = frame.candidates.isNotEmpty()
-        host.showComposition("", frame.candidates)
+        if (englishInput.active && !typed && !deleted) {
+            if (!englishInput.matches(before)) dismissEnglish()
+            return
+        }
+        if (!typed && !completing && '@' !in before && before.lastOrNull()?.let(engine::mayEndCalculation) != true) return
+        val suggest = typed || (deleted && englishInput.active)
+        englishInput.reset()
+        // 邮箱域名优先。普通英文只查询单词，无需先为整段上下文生成另一帧。
+        val frame = if (!suggest) engine.complete(before, deleted) else {
+            val email = if ('@' in before) engine.complete(before, deleted) else null
+            email?.takeIf { it.candidates.isNotEmpty() }
+                ?: engine.suggestEnglish(englishInput.update(before, COMPLETION_CONTEXT))
+        }
+        candidates = frame.candidates
+        completing = candidates.isNotEmpty()
+        host.showComposition("", candidates)
     }
 
     /**
@@ -483,6 +516,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     fun onBackspaceDown() {
         backspaceComposing = composing
         beforeBackspace = if (composing) null else host.connection?.getTextBeforeCursor(MAX_CLEAR, 0)?.toString()
+        if (englishInput.active && !englishInput.matches(beforeBackspace.orEmpty())) dismissEnglish()
     }
 
     /**
@@ -514,9 +548,9 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
-    /** 同一个输入框 restartInput 时保留组句和补全。候选条里未选的拼音无需在输入框中恢复。 */
+    /** 连接重启时保留组句；直接上屏的英文不恢复旧候选。 */
     fun resume(): Boolean {
-        if (!composing) return completing
+        if (!composing) return completing && !englishInput.active
         editor.resume()
         return true
     }
@@ -531,11 +565,13 @@ class Composer(private val engine: Engine, private val host: Host) {
     fun abandon() {
         preedit = ""
         editor.reset()
+        englishInput.reset()
         pinyinChoices = emptyList()
         gridPinyin = GridPinyin()
         expression = false
         candidates = emptyList()
         completing = false
+        awaitingDelete = false
         engine.reset()
         host.shift = ShiftState.OFF
         host.showSideItems(pinyinChoices)
@@ -565,6 +601,7 @@ class Composer(private val engine: Engine, private val host: Host) {
             if (hideGlosses) options.copy(learningLanguage = InputOptions.LEARNING_OFF) else options
         }
         englishCandidates = settings.englishCandidates
+        if (!englishCandidates) dismissEnglish()
     }
 
     /** 引擎刚装好：补上输入方案与繁体开关。 */
@@ -614,6 +651,8 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     private fun apply(frame: Frame, lastChoices: List<String> = emptyList()) {
+        awaitingDelete = false
+        englishInput.reset()
         val connection = host.connection ?: return
         // 一段组句开头：组合文字放进去之前读光标前后文，给云联想
         val surrounding = if (engine.predicting && preedit.isEmpty() && frame.preedit.isNotEmpty()) {
