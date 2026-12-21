@@ -77,8 +77,12 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 - 英文词位置：`[general] chinese_first`（缺省关，回放定的）关着时拼音不像话的输入英文排第一，开着时排第二；`english_in_chinese = false` 时英文既不进候选也不参与句尾分词（#766）。
   条数与位次：`english_max_in_chinese`（1–4）、`english_min_position`（1–9）。
+- 九键的 `has_natural_pinyin_prefix` 检查末音节之前是否有至少两键的完整拼音路径。满足时，保留英文备选并优先展示中文。
+  `nine_key` 的音节图和切分路径都将已选定的合法音节作为整体。英文、问字和算式模式下退格跳过九键音节还原。
 - 句末英文（`EnglishTail`）与句首英文（`EnglishHead`）全拼、双拼都支持；头段自己能读成拼音的不切，双拼下尾段能完整解成双拼的不切。
   整段命中用户自造词或在这串键下选过中文词时（`has_chosen_plain_word`）让位给拼音读法。
+- 全拼的句末英文词若至少四个字母，或为随包词表里的全大写缩写，会与整段纠错按静态分比较。纠错额外扣一次编辑代价。
+  个人词表可让短词被识别为英文尾，短词参与纠错比分的规则与个人词表无关。双拼断尾纠错只会阻止少于四个字母的英文尾参与混输（小鹤 `woderust` 仍出「我的rust」）。
 - 双拼 / 注音末尾落单一键是「还没敲完」，连前面能拼出整词时整串不算拼音不像话（#753）；全拼两字母英文词没选过时让中文先。
 
 **形码与混输**（`engine::query::code`、`engine/code_keys.rs`）
@@ -109,6 +113,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
   英文模式下也插（#763），但只插不含汉字的，否则中文短语会在英文模式按空格直接上屏。时间变量（#800、#1171）在插入时展开，`stored_text` 找回带变量的原文。
 - `custom_phrase::merge_replacements` 把平台给的「输入码 → 短语」表（macOS 系统文本替换）并进来，Core 不管数据从哪来。
 - v 模式的剪贴板参数只在 `shortcut/clipboard.rs` 一处改写（`[general] v_mode_clipboard_cb` 缺省关）；Windows 用 `arboard` 读系统剪贴板，不读青简剪贴板的历史库，macOS、Linux 还是 `NoClipboard`。
+- 英文词无法切成拼音时也会追加匹配的符号（如 `iota` → ι）。`words.tsv` 收录「圆周率」，让 π 跟随中文候选。
 - 数量上限：`[general] emoji` / `kaomoji` / `symbols`（各 0–3，缺省 3 / 1 / 1，旧配置 emoji 的布尔读成 3 / 0）。emoji 表、颜文字、符号与 `words.tsv` 都在 `crates/qingjian-core/data/`，编进程序。
 - 中西文自动空格（`[general] auto_space`，缺省关）：上文取最近一条没退格的上屏末字，还没上屏过时用组句首键读到的应用前文，不知道上文就不补；
   上屏译词与连续选英文词的词间空格不看这个开关。

@@ -52,7 +52,8 @@ The 试一试 (Try it) box on the home screen lets you try typing right away.
 ## Dates and calculations
 
 - Type `rq`, `sj` or `xq` for today's date, the current time or the day of the week; when you type `riqi`, `shijian` or `xingqi`, the same forms follow right after 日期, 时间 or 星期.
-- The pinyin column on the left of the 9-key keypad lists every syllable and single letter the first few keys can spell, longest first: `643` gives nie, mie, ni, mi and m, n, o; tap ni and the rest is read after ni.
+- The pinyin column on the left of the 9-key keypad lists every syllable and single letter the first few keys can spell, longest first: `643` gives nie, mie, ni, mi and m, n, o; tap ni and the rest is read after ni. A syllable you pick stays intact. For example, `chao` won't split into `c'hao` as you keep typing.
+- With mixed Chinese and English input enabled, typing `965` (wo and the start of the next syllable) gives priority to Chinese candidates. You can still pick `XML`.
 - Syllables you've fixed in the pinyin column are underlined on the pinyin line. The delete key first takes back words already picked; if the end (or the spot right before a cursor you moved by tapping the pinyin line) is a fixed syllable, it's first unfixed and turned back into its keys so you can pick again (`ni'hao` becomes `ni` plus the three keys of hao), then keys are deleted one by one. After that the pinyin line and candidates still read it the way you picked (`ni` stays ni rather than turning into mi).
 - Interjections can be picked from the column too: `64` → ng gives 嗯, `46` → hm gives 噷, `464` → hng gives 哼; a lone `6` picked as n or m also offers 嗯 or 呣.
 - On the 9-key keypad, digits like `77` aren't taken as `rq`; tap r and then q in the pinyin column on the left to get the date. `7474` (riqi) also brings the date forms when it gives 日期.

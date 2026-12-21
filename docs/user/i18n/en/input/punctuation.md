@@ -67,6 +67,9 @@ When one of the first few candidates has a matching emoji, kaomoji or symbol, it
 | `du` | 度 ° |
 | `sheshidu` / `erfenzhiyi` / `meiyuan` | 摄氏度 ℃, 二分之一 ½, 美元 $ |
 | `alpha` (English candidate) | alpha α |
+| `iota` | iota ι |
+| `upsilon` | upsilon υ |
+| `yuanzhoulv` | 圆周率 π |
 | `smile` in English mode | smile 🙂 😊 |
 
 After the same word they come in the order emoji, kaomoji, symbols. Each has its own limit: under emoji, 颜文字 (Kaomoji) and 符号 (Symbols) in 设置 → 候选 (Settings → Candidates), choose not to show them or to show at most 1–3 (by default 3 emoji and 1 each of kaomoji and symbols). On Android, choose under 输入 → 候选后面 (Input → After candidates) in the Qingjian app.

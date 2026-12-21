@@ -67,6 +67,9 @@ Windows 点悬浮状态条上的「符」格，或右键任务栏的「中 / 英
 | `du` | 度 ° |
 | `sheshidu` / `erfenzhiyi` / `meiyuan` | 摄氏度 ℃、二分之一 ½、美元 $ |
 | `alpha`（英文候选） | alpha α |
+| `iota` | iota ι |
+| `upsilon` | upsilon υ |
+| `yuanzhoulv` | 圆周率 π |
 | 英文模式 `smile` | smile 🙂 😊 |
 
 同一个词后面按 emoji、颜文字、符号的顺序排。三样各有各的数量，在「设置 → 候选」的「emoji」「颜文字」「符号」里选不显示或最多 1–3 个（缺省 emoji 3 个、颜文字与符号各 1 个）。Android 在青简 App 的「输入 → 候选后面」里选。

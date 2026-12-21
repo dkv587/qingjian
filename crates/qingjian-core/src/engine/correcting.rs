@@ -247,7 +247,7 @@ impl Engine {
         // 每个纠正扣一次编辑的代价，接受过同样的 (敲的, 要的) 音节对越多次扣得越少（个人敲错表）。
         // 相邻换位的折扣只在纠正之间比较时用（`mignti` 换位成 `mingti` 胜过换字母成 `mianti`），
         // 与原样比时不打这个折：要不要纠的门槛不因编辑类型而降（`zhongwne` 原样说得通就不纠成 中文）
-        let mut best: Option<(f64, f64, Correction)> = None;
+        let mut best: Option<(f64, f64, f64, Correction)> = None;
         for candidate in candidates {
             // 「删掉刚敲的最后一个字母」不算纠正：用户可能还没敲完，尾巴留着等下一键
             if matches!(candidate.edit, correction::Edit::Delete { index, .. } if index + 1 == scope.len())
@@ -273,12 +273,14 @@ impl Engine {
                 });
             let transpose = matches!(candidate.edit, correction::Edit::Transpose { .. });
             let score = conversion.score - self.typo_costs.correction_cost(transpose, accepted);
-            let undiscounted = conversion.score - self.typo_costs.correction_cost(false, accepted);
-            if best.as_ref().is_none_or(|(best, _, _)| score > *best) {
-                best = Some((score, undiscounted, candidate));
+            let edit_cost = self.typo_costs.correction_cost(false, accepted);
+            let undiscounted = conversion.score - edit_cost;
+            if best.as_ref().is_none_or(|(best, _, _, _)| score > *best) {
+                let static_score = conversion.static_score - conversion.penalty - edit_cost;
+                best = Some((score, undiscounted, static_score, candidate));
             }
         }
-        let (_, score, found) = best?;
+        let (_, score, static_score, found) = best?;
         // 噪声信道：只有确实产出可比纠正变体时才算原样整句分，避免纯简拼无变体时白跑一遍整句转换。
         // 原串切不干净（有尾巴）就没有原样得分，任何能转出整句的纠正都胜出
         let raw_score = if tail.is_empty() {
@@ -298,6 +300,30 @@ impl Engine {
                 raw = raw_score,
                 "typed pinyin already reads well, skipping correction"
             );
+            return None;
+        }
+        // 与明确命中的句末英文词（如 `kanyixiacode`、`wodecode`）比分时，键盘上相距较远的非邻键替换
+        // （如 `c → w`）物理上极难误触，额外扣分，避免常用词组把句末英文词劫持掉。
+        const NON_ADJACENT_SUB_AGAINST_ENGLISH: f64 = 3.0;
+        let non_adjacent_sub = match found.edit {
+            correction::Edit::Substitute { index, from } => found
+                .corrected
+                .as_bytes()
+                .get(index)
+                .map(|&b| char::from(b))
+                .is_some_and(|to| !correction::typo::adjacent(from, to)),
+            _ => false,
+        };
+        let comparable_correction = static_score
+            - if non_adjacent_sub {
+                NON_ADJACENT_SUB_AGAINST_ENGLISH
+            } else {
+                0.0
+            };
+        if self
+            .mixed_score_against_correction(scope)
+            .is_some_and(|mixed| mixed > comparable_correction)
+        {
             return None;
         }
         tracing::debug!(

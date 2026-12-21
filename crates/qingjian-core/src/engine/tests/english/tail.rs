@@ -1,6 +1,9 @@
 //! 句末英文词并入整句（`kaifarust` → 开发rust）：与拼音读法比分、个人数据不左右比分、原样上屏不学成英文词。
 
-use super::*;
+use crate::engine::tests::{SAMPLE, WordLearner, engine, texts_of};
+use crate::sentence::LanguageModel;
+use crate::{Candidate, CandidateKind, Engine, Learner};
+use qingjian_dictionary::{Dictionary, WordList};
 
 /// 句末的英文词：`kaifarust` → 开发rust 排第一，拼音行是 `kai'fa'rust`，上屏吃掉整段并把 rust 记进个人英文词表。
 #[test]
@@ -170,39 +173,39 @@ fn personal_english_usage_count_does_not_replace_the_shipped_frequency() {
     assert_eq!(first.text, "我的database");
 }
 
+#[derive(Default)]
+struct EnglishLearner {
+    words: Vec<String>,
+    list: Option<WordList>,
+}
+
+impl Learner for EnglishLearner {
+    fn record(&mut self, _candidate: &Candidate) {}
+
+    fn weight(&self, _text: &str) -> u32 {
+        0
+    }
+
+    fn learn_english(&mut self, word: &str) {
+        self.words.push(word.to_owned());
+        let tsv: String = self
+            .words
+            .iter()
+            .map(|w| format!("{w}\t{w}\t1\n"))
+            .collect();
+        self.list = WordList::parse(&tsv).ok();
+    }
+
+    fn user_english(&self) -> Option<&WordList> {
+        self.list.as_ref()
+    }
+}
+
 /// 打不出来时原样上屏的整串（`kaifarust`）不学成英文词，学进去了也不许堵掉混输：
 /// 它能读成「拼音头 + 英文尾」，把整串当英文词会让 `split_english_tail` 一开头就退出，
 /// 于是越打不出来学得越多、越学越打不出来。
 #[test]
 fn a_raw_committed_mixed_input_does_not_block_the_english_tail() {
-    #[derive(Default)]
-    struct EnglishLearner {
-        words: Vec<String>,
-        list: Option<WordList>,
-    }
-
-    impl Learner for EnglishLearner {
-        fn record(&mut self, _candidate: &Candidate) {}
-
-        fn weight(&self, _text: &str) -> u32 {
-            0
-        }
-
-        fn learn_english(&mut self, word: &str) {
-            self.words.push(word.to_owned());
-            let tsv: String = self
-                .words
-                .iter()
-                .map(|w| format!("{w}\t{w}\t1\n"))
-                .collect();
-            self.list = WordList::parse(&tsv).ok();
-        }
-
-        fn user_english(&self) -> Option<&WordList> {
-            self.list.as_ref()
-        }
-    }
-
     let words = WordList::parse("rust\trust\t3740\n").unwrap();
     let mut engine = Engine::new(Dictionary::parse(SAMPLE).unwrap())
         .with_english(words)
@@ -250,7 +253,7 @@ fn a_raw_committed_mixed_input_does_not_block_the_english_tail() {
 ///
 /// 上一个测试那条守卫靠 `split_english_tail`，只看得见句尾的英文；英文在中间时它返回 `None`，
 /// 于是整串照学不误——用户表里 `yongdockerbushuhenfangbian` 就是这么来的，学完还会顶到候选第一位。
-/// 这里靠的是长度上限（[`MAX_ENGLISH_WORD_LETTERS`]）。
+/// 这里靠的是英文词的长度上限。
 #[test]
 fn a_long_raw_commit_with_english_in_the_middle_is_not_learned() {
     struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
@@ -496,4 +499,156 @@ fn abbreviated_plain_reading_yields_to_four_letter_english_tail_but_not_two_lett
 
     engine.set_input("kanyixx");
     assert_eq!(texts_of(&engine)[0], "看一下下");
+}
+
+#[test]
+fn exact_english_tail_and_spelling_correction_compete() {
+    let dictionary = Dictionary::parse(concat!(
+        "会消耗多少\thui xiao hao duo shao\t10000\n我\two\t10\n啃\tken\t1\n",
+        "我想学好\two xiang xue hao\t10000\n是的\tshi de\t10000\n应该\tying gai\t10000\n",
+    ))
+    .unwrap();
+    let english = WordList::parse(
+        "token\ttoken\t5500\nrust\trust\t4500\nID\tid\t5000\nde\tde\t4000\nAGI\tagi\t4000\n",
+    )
+    .unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    for (input, expected, corrected) in [
+        ("huixiaohaoduoshaotoken", "会消耗多少token", false),
+        ("woxiangxuehaorust", "我想学好rust", false),
+        ("shiide", "是的", true),
+        ("yingagi", "应该", true),
+    ] {
+        engine.set_input(input);
+        let query = engine.query().unwrap();
+        assert_eq!(query.correction.is_some(), corrected, "{input}");
+        let first = &query.candidates.items[0];
+        assert_eq!(first.text, expected);
+        assert_eq!(engine.commit(first), expected);
+        assert!(engine.composition().is_empty());
+    }
+}
+
+#[test]
+fn high_scoring_correction_can_beat_a_long_exact_tail() {
+    let dictionary =
+        Dictionary::parse("我的\two de\t10\n我的我肯\two de wo ken\t999000\n").unwrap();
+    let english = WordList::parse("token\ttoken\t3000\n").unwrap();
+    let mut engine = Engine::new(dictionary).with_english(english);
+    engine.set_input("wodetoken");
+    let query = engine.query().unwrap();
+    assert!(query.correction.is_some());
+    assert_eq!(query.candidates.items[0].text, "我的我肯");
+}
+
+#[test]
+fn learned_short_english_tail_does_not_block_spelling_correction() {
+    let dictionary = Dictionary::parse("都\tdou\t900000\n抖音\tdou yin\t100\n").unwrap();
+    let english = WordList::parse("in\tin\t7500\n").unwrap();
+    let mut engine = Engine::new(dictionary)
+        .with_english(english)
+        .with_learner(Box::new(EnglishLearner::default()));
+
+    engine.set_input("douin");
+    assert_eq!(texts_of(&engine)[0], "抖音");
+    engine.set_input("in");
+    assert_eq!(engine.take_raw(), "in");
+    assert_eq!(engine.learner.user_english().unwrap().get("in"), Some("in"));
+
+    engine.set_input("douin");
+    let query = engine.query().unwrap();
+    assert_eq!(query.correction.as_ref().unwrap().corrected, "douyin");
+    let first = &query.candidates.items[0];
+    assert_eq!(first.text, "抖音");
+    assert_eq!(engine.commit(first), "抖音");
+    assert!(engine.composition().is_empty());
+}
+
+/// 句末精确英文词 `code` 不应被非邻键替换（`c → w`：`kanyixiacode` → 看一下我的）劫持；
+/// 全大写缩写尾 `ID` / `IP` 不应被吞并 `de+i → dei` 再留落单残缺声母（`wo dei d…` 我得多）的纯拼音压过。
+#[test]
+fn non_adjacent_substitution_and_boundary_crossed_partial_do_not_hijack_english_tail() {
+    struct StaticLm;
+    impl LanguageModel for StaticLm {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "看一下") => Some(-11.4),
+                (Some("看一下"), "我的") => Some(-5.0),
+                (None, "我的") => Some(-7.3),
+                (None, "我") => Some(-5.0),
+                (Some("我"), "得") => Some(-6.0),
+                (Some("得"), "多") => Some(-6.1),
+                (Some("我"), "得票") => Some(-12.6),
+                _ => None,
+            }
+        }
+    }
+    const DICT: &str = concat!(
+        "看一下\tkan yi xia\t50000\n",
+        "我的\two de\t500000\n",
+        "我\two\t900000\n",
+        "的\tde\t800000\n",
+        "得\tdei\t200000\n",
+        "多\tduo\t200000\n",
+        "得票\tdei piao\t100000\n",
+    );
+    let english = WordList::parse("code\tcode\t5080\nID\tid\t4610\nIP\tip\t4040\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_language_model(Box::new(StaticLm))
+        .with_english(english);
+
+    for (input, expected) in [
+        ("kanyixiacode", "看一下code"),
+        ("wodeid", "我的ID"),
+        ("wodeip", "我的IP"),
+    ] {
+        engine.set_input(input);
+        let q = engine.query().unwrap();
+        assert!(q.correction.is_none(), "{input} 不应被误纠错");
+        assert_eq!(q.candidates.items[0].text, expected, "{input}");
+    }
+}
+
+/// 个人高频词把整句拉到静态语言模型不认识的短语上（高频「不就是」让 `bujiuss` 走 `不就是+说`）时，
+/// 混输比分仍按纯静态路径算，「不就是说」不输给「不急USS」。
+#[test]
+fn personal_oov_phrase_weight_does_not_make_bujiuss_lose_to_uss() {
+    struct StaticLm;
+    impl LanguageModel for StaticLm {
+        fn log_prob(&self, previous: Option<&str>, word: &str) -> Option<f64> {
+            match (previous, word) {
+                (None, "不急") => Some(-11.5),
+                (None, "不") => Some(-4.5),
+                (Some("不"), "就是") => Some(-5.5),
+                (Some("就是"), "说") => Some(-6.5),
+                (Some("不就是"), "说") => Some(-6.5),
+                // 注意：静态 LM 不认识短语层节点 "不就是"（返回 None → 兜底大幅负分）
+                _ => None,
+            }
+        }
+    }
+    struct HeavyPhraseLearner;
+    impl Learner for HeavyPhraseLearner {
+        fn record(&mut self, _: &Candidate) {}
+        fn weight(&self, word: &str) -> u32 {
+            if word == "不就是" { 500 } else { 0 }
+        }
+    }
+
+    const DICT: &str = concat!(
+        "不急\tbu ji\t10000\n",
+        "不就是\tbu jiu shi\t50000\n",
+        "不\tbu\t900000\n",
+        "就是\tjiu shi\t800000\n",
+        "说\tshuo\t700000\n",
+    );
+    let english = WordList::parse("USS\tuss\t3450\n").unwrap();
+    let mut engine = Engine::new(Dictionary::parse(DICT).unwrap())
+        .with_language_model(Box::new(StaticLm))
+        .with_english(english)
+        .with_learner(Box::new(HeavyPhraseLearner));
+
+    engine.set_input("bujiuss");
+    let q = engine.query().unwrap();
+    assert_eq!(q.candidates.items[0].text, "不就是说");
 }
