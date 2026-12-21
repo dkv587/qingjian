@@ -139,14 +139,44 @@ impl Session {
             return self.refresh(String::new());
         };
         self.prepare_replacement();
+        let keys = (self.engine.is_nine_key()
+            && !self.engine.is_private()
+            && self.engine.held_text().is_empty())
+        .then(|| self.engine.composition().text().to_owned());
         let commit = self.engine.commit(&candidate);
         let mut frame = self.refresh(commit.clone());
+        if frame.preedit.is_empty()
+            && !commit.is_empty()
+            && let Some(keys) = keys
+        {
+            frame.retry_keys = keys;
+        }
         if self.engine.is_contact(&candidate.text) {
             self.offer_contact(&candidate.text, &mut frame);
         } else {
             self.offer_follow_ups(&commit, &mut frame);
         }
         frame
+    }
+
+    /// 只恢复键串，不再次提交或学习。定过音的片段已经是字母。
+    pub fn retry_keys(&mut self, keys: &str) -> Frame {
+        if self.engine.is_nine_key()
+            && !self.engine.is_private()
+            && self.engine.composition().is_empty()
+            && self.kana.is_none()
+            && !keys.is_empty()
+            && keys.len() <= 128
+            && keys
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || matches!(b, b'2'..=b'9' | b'\''))
+        {
+            self.engine.break_chain();
+            for key in keys.chars() {
+                self.engine.push(key);
+            }
+        }
+        self.refresh(String::new())
     }
 
     /// 上屏第 `index` 个候选的第 `sense` 条译文；学习与拼音消耗同选了这个候选。没有那条译文就不动。

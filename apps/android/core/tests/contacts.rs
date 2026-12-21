@@ -52,6 +52,7 @@ fn a_committed_name_offers_its_details() {
         .expect("name is a candidate");
     assert!(index <= 1, "{:?}", frame.candidates);
     assert!(frame.candidates[index].contact);
+    assert!(!frame.candidates[index].contact_detail);
     assert!(
         !frame
             .candidates
@@ -69,9 +70,28 @@ fn a_committed_name_offers_its_details() {
     // 光标停下后壳问补全：名字还在光标前就留着
     let frame = session.complete("我是曾小贤");
     assert_eq!(frame.candidates.len(), 2);
+    assert!(frame.candidates.iter().all(|c| c.contact_detail));
     let frame = session.select(0);
     assert_eq!(frame.commit, "13800138000");
     assert!(frame.candidates.is_empty());
+}
+
+#[test]
+fn dismissing_details_preserves_the_name_and_survives_cursor_refresh() {
+    let mut session = session(true);
+    let frame = commit_name(&mut session);
+    assert_eq!(frame.candidates.len(), 2);
+    for candidate in &frame.candidates {
+        assert!(candidate.contact_detail && !candidate.contact && !candidate.follow_up);
+    }
+
+    let cleared = session.clear();
+    assert!(cleared.commit.is_empty());
+    assert_eq!(cleared.replace, 0);
+    assert!(cleared.candidates.is_empty());
+    assert!(!session.should_dismiss_offer(false));
+    assert!(session.complete(&frame.commit).candidates.is_empty());
+    assert!(commit_name(&mut session).candidates[0].contact_detail);
 }
 
 #[test]

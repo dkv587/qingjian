@@ -75,6 +75,10 @@ class KeyboardView(
 
         /** 在删除键上往上一划（开着「上划删除键清空」）：清掉光标前的全部文字，组句中只清拼音。 */
         fun onClearBefore()
+        fun onReselect(): Boolean
+        val canDragDelete: Boolean
+        fun previewDelete(steps: Int, start: Boolean)
+        fun finishDelete(delete: Boolean)
     }
 
     private val metrics = KeyboardMetrics(
@@ -101,10 +105,29 @@ class KeyboardView(
     private val pressed = HashMap<Int, KeySlot>()
 
     private val timer = Handler(Looper.getMainLooper())
+    private val deletion = DeleteDrag()
+
+    private fun updateDelete(event: MotionEvent) {
+        if (deletion.pointer < 0) return
+        val at = event.findPointerIndex(deletion.pointer)
+        if (at < 0) return
+        val start = !deletion.dragging
+        val steps = deletion.move(event.getX(at), event.getY(at), metrics.density) ?: return
+        if (start) {
+            timer.removeCallbacks(repeatBackspace)
+            endFlick()
+            Haptics.hold(context)
+        }
+        listener.previewDelete(steps, start)
+    }
+
     private val repeatBackspace = object : Runnable {
         override fun run() {
             if (flickSlot?.key == Key.Backspace) clearHintVisible = true
-            listener.onKey(Key.Backspace, repeat = true)
+            if (deletion.pointer >= 0) {
+                deletion.reset()
+                listener.onKey(Key.Backspace)
+            } else listener.onKey(Key.Backspace, repeat = true)
             timer.postDelayed(this, REPEAT_INTERVAL_MS)
         }
     }
@@ -124,7 +147,15 @@ class KeyboardView(
     private var choiceAnchorY = 0f
     private var choiceTracking = false
     private var longPressX = 0f
-    private val longPress = Runnable { openChoices() }
+    private val longPress = Runnable {
+        if (pressed[longPressPointer]?.key == Key.Clear) {
+            if (listener.onReselect()) {
+                pressed.remove(longPressPointer)
+                Haptics.hold(context)
+                invalidate()
+            }
+        } else openChoices()
+    }
 
     /**
      * 按着空格的那根手指；横着滑开就进挪光标（「空格滑动移动光标」开着时），按住不动到点进语音（关着「长按空格说话」或语音开不起来时进挪光标），
@@ -303,7 +334,9 @@ class KeyboardView(
                     slot.key == Key.Backspace -> {
                         if (pointer == flickPointer) painter.placeClearHint(slot, width)
                         if (settings.flickClear) listener.onBackspaceDown()
-                        listener.onKey(Key.Backspace)
+                        if (settings.dragDelete && listener.canDragDelete && pressed.size == 1) {
+                            deletion.start(pointer, event.getX(index), event.getY(index))
+                        } else listener.onKey(Key.Backspace)
                         timer.postDelayed(repeatBackspace, REPEAT_DELAY_MS)
                     }
 
@@ -316,7 +349,7 @@ class KeyboardView(
                         timer.postDelayed(spaceHold, if (settings.voiceHoldSpace) VOICE_HOLD_MS else LONG_PRESS_MS)
                     }
 
-                    choicesOf(slot.key).isNotEmpty() && !choicePopup.showing -> {
+                    (slot.key == Key.Clear || choicesOf(slot.key).isNotEmpty()) && !choicePopup.showing -> {
                         timer.removeCallbacks(longPress)
                         longPressPointer = pointer
                         longPressX = event.getX(index)
@@ -326,6 +359,7 @@ class KeyboardView(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                updateDelete(event)
                 trackFlick(event)
                 trackSwipe(event)
                 trackChoices(event)
@@ -333,6 +367,19 @@ class KeyboardView(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (pointer == deletion.pointer) {
+                    updateDelete(event)
+                    timer.removeCallbacks(repeatBackspace)
+                    val dragging = deletion.dragging
+                    deletion.reset()
+                    if (dragging) {
+                        pressed.remove(pointer)
+                        listener.finishDelete(true)
+                        invalidate()
+                        return true
+                    }
+                    if (!flickArmed && !clearHintVisible) listener.onKey(Key.Backspace)
+                }
                 if (pointer == flickPointer) {
                     // 松手的最后一帧可能没有对应的 MOVE，退回时不误清空。
                     if (flickArmed && flickSlot?.key == Key.Backspace) {
@@ -572,6 +619,8 @@ class KeyboardView(
     }
 
     private fun release() {
+        if (deletion.dragging) listener.finishDelete(false)
+        deletion.reset()
         pressed.clear()
         trail.clear()
         endFlick()

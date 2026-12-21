@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import app.qingjian.inputmethod.cloud.CloudConfig
+import app.qingjian.inputmethod.core.frame.RepairResults
 import app.qingjian.inputmethod.core.frame.Frame
 import app.qingjian.inputmethod.core.strip.StripImage
 import app.qingjian.inputmethod.voice.VoiceConfig
@@ -79,6 +80,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
         handle = 0
     }
 
+    fun retryKeys(keys: String): Frame = Frame.parse(Native.retryKeys(handle, keys))
     fun push(codePoint: Int): Frame = Frame.parse(Native.push(handle, codePoint))
 
     fun backspace(repeat: Boolean): Frame = Frame.parse(Native.backspace(handle, repeat))
@@ -92,11 +94,18 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
     fun toggleSingleChars(): Frame = Frame.parse(Native.toggleSingleChars(handle))
 
+    fun canRepair() = ready && Native.canRepair(handle)
+    fun startRepair(sameKeys: Boolean) = Native.startRepair(handle, sameKeys)
+    fun cancelRepair() = Native.cancelRepair(handle)
+    fun pollRepair() = Native.pollRepair(handle)?.let { RepairResults.parse(it) }
+    fun selectRepair(index: Int, picks: IntArray?): Frame = Frame.parse(Native.selectRepair(handle, index, picks))
+
     fun moveCaret(index: Int): Frame = Frame.parse(Native.moveCaret(handle, index))
 
     fun selectTranslation(index: Int, sense: Int): Frame =
         Frame.parse(Native.selectTranslation(handle, index, sense))
 
+    fun setPriority(index: Int, value: Int): Frame = Frame.parse(Native.setPriority(handle, index, value))
     fun forget(index: Int): Frame = Frame.parse(Native.forget(handle, index))
 
     fun commitRaw(): Frame = Frame.parse(Native.commitRaw(handle))
@@ -327,6 +336,16 @@ class Engine(context: Context, private val onReady: () -> Unit) {
             val removed = runCatching { Native.clearLearning(userDir(context).path, habits, vocabulary) }.getOrDefault(-1)
             live.forEach(Engine::load)
             return removed
+        }
+
+        /** 导入已校验的个人备份。替换旧文件之前先落盘，失败也重新装载。主线程调用。 */
+        fun restorePersonal(replace: () -> Unit) {
+            live.forEach(Engine::unload)
+            try {
+                replace()
+            } finally {
+                live.forEach(Engine::load)
+            }
         }
 
         /** 导出数据要打包的文件：(压缩包里的名字, 文件)。 */

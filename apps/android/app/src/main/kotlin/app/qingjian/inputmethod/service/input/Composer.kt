@@ -25,6 +25,7 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     interface Host {
         val connection: InputConnection?
+        val cursorPosition: Int
 
         /** Shift 的状态；单次的出过一个大写字母后由这边熄掉。 */
         var shift: ShiftState
@@ -55,6 +56,28 @@ class Composer(private val engine: Engine, private val host: Host) {
     private var preedit = ""
 
     private val editor = EditorComposition()
+    private var lastWord: LastWord? = null
+
+    fun selectionChanged(start: Int, end: Int) {
+        if (start != end || lastWord?.end != end) lastWord = null
+    }
+
+    fun reselect(): Boolean {
+        val word = lastWord ?: return false
+        lastWord = null
+        val connection = host.connection ?: return false
+        if (!nineKey || !stripOnlyPinyin || composing || privateInput || !engine.ready ||
+            !word.matches(connection, host.cursorPosition)) return false
+        val restored = engine.retryKeys(word.keys)
+        if (restored.preedit.isEmpty() || restored.candidates.isEmpty() || !word.remove(connection)) {
+            apply(engine.clear())
+            return false
+        }
+        editor.expectRetraction()
+        apply(restored)
+        return true
+    }
+
     private val englishInput = EnglishInput()
 
     /** 中文拼音只在候选条显示，输入框里只放已经选好的词。 */
@@ -203,10 +226,9 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     fun onKey(key: Key, repeat: Boolean = false) {
+        lastWord = null
         awaitingDelete = false
-        if (englishInput.active && key !is Key.Letter && key != Key.Shift && key != Key.Backspace) {
-            dismissEnglish()
-        }
+        if (englishInput.active && key !is Key.Letter && key != Key.Shift && key != Key.Backspace) dismissEnglish()
         if ((key == Key.Backspace || key == Key.Clear) && !composing && completing &&
             engine.shouldDismissOffer(retype = key == Key.Clear)
         ) {
@@ -283,7 +305,7 @@ class Composer(private val engine: Engine, private val host: Host) {
                 apply(engine.backspace(repeat))
             } else {
                 awaitingDelete = completing
-                deleteBackward()
+                pairs.deleteBackward()
             }
 
             is Key.Space -> if (composing) apply(engine.space()) else commit(" ")
@@ -337,6 +359,17 @@ class Composer(private val engine: Engine, private val host: Host) {
         partner = if (keepChinese && target != Language.CHINESE && from != Language.CHINESE) Language.CHINESE else from
         switchTo(target)
         host.onLanguageChanged()
+    }
+
+    /** 只在上一段组句已经丢弃后恢复，不当作手动切换写回。 */
+    internal fun activateLanguages(target: Language, other: Language) {
+        val old = language
+        restoreLanguages(target, other)
+        if (engine.ready && old != target) {
+            if (old == Language.JAPANESE) apply(engine.setJapanese(false))
+            applyLanguage()
+        }
+        host.showKeyboard()
     }
 
     /** 切到 [target]：离开日语先关罗马音缓冲区，进英文 / 中文换引擎的模式；组句中的输入由会话先落下。 */
@@ -393,6 +426,8 @@ class Composer(private val engine: Engine, private val host: Host) {
         return VoiceUndo.capture(host.connection ?: return null, frame.commit, prior)
     }
 
+    fun setPriority(index: Int, value: Int) = apply(engine.setPriority(index, value))
+
     fun select(index: Int) = choose { engine.select(index) }
 
     private fun choose(select: () -> Frame) {
@@ -403,6 +438,18 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 展开面板里点了「全部 / 单字」。 */
     fun toggleSingleChars() = apply(engine.toggleSingleChars(), gridPinyin.choices)
+
+    fun canRepair() = nineKey && stripOnlyPinyin && composing && !privateInput && engine.canRepair()
+    fun startRepair(sameKeys: Boolean) = canRepair() && engine.startRepair(sameKeys)
+    fun cancelRepair() = engine.cancelRepair()
+    fun pollRepair() = engine.pollRepair()
+    fun selectRepair(index: Int, picks: IntArray?): Boolean {
+        if (!canRepair() || host.connection == null) return false
+        val result = engine.selectRepair(index, picks)
+        if (result.commit.isEmpty()) return false
+        apply(result)
+        return true
+    }
 
     fun chooseGridPinyin(item: String) {
         if (item !in gridPinyin.choices) return
@@ -548,6 +595,9 @@ class Composer(private val engine: Engine, private val host: Host) {
         }
     }
 
+    fun editorCleared(previousEnd: Int, start: Int, end: Int): Boolean =
+        composing && editor.wasCleared(host.connection, previousEnd, start, end)
+
     /** 连接重启时保留组句；直接上屏的英文不恢复旧候选。 */
     fun resume(): Boolean {
         if (!composing) return completing && !englishInput.active
@@ -563,6 +613,8 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 输入框换了或键盘收起：组句不带走。 */
     fun abandon() {
+        beforeBackspace = null
+        lastWord = null
         preedit = ""
         editor.reset()
         englishInput.reset()
@@ -662,6 +714,9 @@ class Composer(private val engine: Engine, private val host: Host) {
             null
         }
         expression = frame.expression
+        lastWord = if (nineKey && stripOnlyPinyin && !privateInput && frame.retryKeys.isNotEmpty()) {
+            LastWord.capture(connection, host.cursorPosition, frame.commit, frame.retryKeys)
+        } else null
         editor.apply(connection, frame, stripOnlyPinyin)
         preedit = frame.preedit
         pinyinChoices = frame.pinyinChoices
@@ -695,78 +750,8 @@ class Composer(private val engine: Engine, private val host: Host) {
         host.connection?.commitText(text, 1)
     }
 
-    /**
-     * 键盘上的标点、符号上屏。成对符号（#928）由 Core 定：左半边连右半边一起上屏、光标停在中间；
-     * 补过的右半边在光标后面就跳过它，不在（挪过光标）就照常上屏。`pairable` 为假（网址框、直接输入）时照常上屏。
-     */
-    private fun commitSymbol(text: String, pairable: Boolean) {
-        val edit = if (pairable) engine.pairPunctuation(text, english) else null
-        val connection = host.connection
-        if (edit == null || connection == null) {
-            commit(text)
-            return
-        }
-        val parts = edit.split(':', limit = 3)
-        when (parts[0]) {
-            "insert" -> {
-                val pair = parts[2]
-                val back = parts[1].toInt().coerceIn(0, pair.length)
-                val left = pair.dropLast(back)
-                val right = pair.takeLast(back)
-                connection.beginBatchEdit()
-                connection.commitText(left, 1)
-                // 光标位置 0 落在这段的开头，也就是左右两半中间
-                connection.commitText(right, 0)
-                connection.endBatchEdit()
-                // 部分第三方输入框或 WebView 会忽略 newCursorPosition = 0，把光标留在右半边后；核对一下，停错位置就补发左方向键退回
-                if (back > 0 && cursorAfterInsertedPair(connection, pair, left, right)) {
-                    repeat(Character.codePointCount(right, 0, right.length)) {
-                        host.sendKey(KeyEvent.KEYCODE_DPAD_LEFT)
-                    }
-                }
-            }
-            "skip" -> {
-                val closer = parts[1]
-                if (connection.getTextAfterCursor(closer.length, 0)?.toString() == closer) {
-                    // 换掉光标后的那个再上屏同一个字：光标落到它后面，不用算绝对位置
-                    connection.beginBatchEdit()
-                    connection.deleteSurroundingText(0, closer.length)
-                    connection.commitText(closer, 1)
-                    connection.endBatchEdit()
-                } else {
-                    commit(closer)
-                }
-            }
-            else -> commit(text)
-        }
-    }
-
-    /** 核对成对符号上屏后光标是否错停在右半边之后（输入框忽略了 `commitText(..., 0)`）。 */
-    private fun cursorAfterInsertedPair(
-        connection: InputConnection,
-        pair: String,
-        left: String,
-        right: String,
-    ): Boolean {
-        val before = connection.getTextBeforeCursor(pair.length, 0)?.toString() ?: return false
-        if (before != pair) return false
-        if (left != right) return true
-        return connection.getTextAfterCursor(right.length, 0)?.toString() != right
-    }
-
-    /** 没在组句时的退格：刚补完一对、光标前后正是这一对就一起删，否则照常退格。 */
-    private fun deleteBackward() {
-        val pair = engine.pairBackspace()
-        val connection = host.connection
-        if (pair != null && pair.length == 2 && connection != null &&
-            connection.getTextBeforeCursor(1, 0)?.toString() == pair.substring(0, 1) &&
-            connection.getTextAfterCursor(1, 0)?.toString() == pair.substring(1)
-        ) {
-            connection.deleteSurroundingText(1, 1)
-        } else {
-            host.sendKey(KeyEvent.KEYCODE_DEL)
-        }
-    }
+    private val pairs = PairEditor(engine, host)
+    private fun commitSymbol(text: String, pairable: Boolean) = pairs.commitSymbol(text, pairable, english)
 
     private companion object {
         const val SEPARATOR_DIGIT = '1'

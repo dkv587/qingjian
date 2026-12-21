@@ -10,7 +10,6 @@ import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -45,6 +44,8 @@ import app.qingjian.inputmethod.panel.PanelActions
 import app.qingjian.inputmethod.panel.PanelKind
 import app.qingjian.inputmethod.panel.VoicePanel
 import app.qingjian.inputmethod.panel.editor.FloatingEditor
+import app.qingjian.inputmethod.service.input.RangeDelete
+import app.qingjian.inputmethod.service.input.AppLanguage
 import app.qingjian.inputmethod.service.input.Composer
 import app.qingjian.inputmethod.service.input.Language
 import app.qingjian.inputmethod.service.input.enterLabel
@@ -79,14 +80,11 @@ class QingjianInputMethodService :
 
     private lateinit var cloud: CloudServices
 
-    /** 当前输入框的回车键文字，见 [enterLabel]。 */
     private var enterLabel: String? = null
 
-    /** 候选条上最新的拼音与候选，展开候选时交给 [CandidateGrid][app.qingjian.inputmethod.candidates.CandidateGrid]。 */
     private var shownPreedit = ""
     private var shownCandidates: List<Candidate> = emptyList()
 
-    /** 拖动调高度开始时的百分比；拖动中不为 null。 */
     private var resizeFrom: Int? = null
 
     private val clipboardWatcher by lazy { ClipboardWatcher(this) }
@@ -126,7 +124,7 @@ class QingjianInputMethodService :
     private var selectionEnd = 0
 
     /** 编辑板选字时不动的那一头；另一头跟着方向键走。 */
-    private var selectionAnchor = 0
+    private val cursor = EditorCursor()
 
     private var writingSettings = false
 
@@ -140,8 +138,10 @@ class QingjianInputMethodService :
     }
 
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (AppLanguage.isMapping(key)) return@OnSharedPreferenceChangeListener
         contacts.sync()
         if (writingSettings) return@OnSharedPreferenceChangeListener
+        if (key == Settings.KEY_APP_LANGUAGE) return@OnSharedPreferenceChangeListener
         if (key == PrivacyMode.KEY) {
             voice.cancel()
             if (quickTranslate.bar != null) closeEditor()
@@ -161,7 +161,6 @@ class QingjianInputMethodService :
         }
     }
 
-    /** 通讯录里的名字（设置里开了才读）。 */
     private lateinit var contacts: ContactsSync
 
     override fun onCreate() {
@@ -179,12 +178,7 @@ class QingjianInputMethodService :
         quickTranslate = QuickTranslate(engine) { currentInputConnection }
         editors = FloatingEditors(this, engine, composer, cloud, quickTranslate, this)
         voice = VoiceInput(this, engine, this)
-        Settings.load(this).let { settings ->
-            composer.restoreLanguages(
-                Language.of(settings.language, Language.CHINESE),
-                Language.of(settings.partner, Language.ENGLISH),
-            )
-        }
+        languages.initial(composer)
         Settings.preferences(this).registerOnSharedPreferenceChangeListener(settingsListener)
         cloud.start()
         clipboardWatcher.onChanged = { panel?.refreshClipboard() }
@@ -272,13 +266,13 @@ class QingjianInputMethodService :
 
     override fun toggleFloatingKeyboard(landscapeOnly: Boolean) = floating.toggle(landscapeOnly)
 
-    /** 深浅色跟着系统变。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         setInputView(onCreateInputView())
     }
 
     override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        rangeDelete.finish(null, false)
         super.onStartInput(attribute, restarting)
         panel?.bar?.dismissNotice()
         paste.hide()
@@ -288,9 +282,14 @@ class QingjianInputMethodService :
         composer.privateInput = attribute.wantsPrivacy()
         enterLabel = attribute.enterLabel()
         panel?.keyboard?.enterLabel = enterLabel
+        val cleared = restarting && editor == null && composer.editorCleared(selectionEnd, attribute.initialSelStart, attribute.initialSelEnd)
+        composer.selectionChanged(-1, -1)
         selectionStart = attribute.initialSelStart
         selectionEnd = attribute.initialSelEnd
-        if (!(restarting && composer.resume())) composer.abandon()
+        if (!restarting || cleared || !composer.resume()) {
+            composer.abandon()
+            if (editor == null) languages.restore(composer, attribute)
+        }
         if (attribute.wantsNumbers()) composer.showNumbers()
         panel?.allowSplit(composer.canSplit && editor?.lettersOnly != true)
     }
@@ -363,17 +362,17 @@ class QingjianInputMethodService :
     }
 
     override fun onUpdateSelection(
-        oldSelStart: Int, oldSelEnd: Int,
-        newSelStart: Int, newSelEnd: Int,
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
         candidatesStart: Int, candidatesEnd: Int,
     ) {
-        super.onUpdateSelection(
-            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd,
-        )
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selectionStart = minOf(newSelStart, newSelEnd)
         selectionEnd = maxOf(newSelStart, newSelEnd)
+        panel?.bar?.expireDelete(cursorPosition)
+        composer.selectionChanged(selectionStart, selectionEnd)
         panel?.refreshEdit()
         if (editor != null) return
+        if (composer.editorCleared(maxOf(oldSelStart, oldSelEnd), selectionStart, selectionEnd)) return composer.abandon()
         if (newSelStart != newSelEnd || newSelStart == 0 || candidatesEnd != -1) composer.dismissEnglish()
         val moved = newSelStart != candidatesEnd || newSelEnd != candidatesEnd
         if (candidatesEnd != -1 && moved) composer.onCursorMovedAway()
@@ -419,6 +418,14 @@ class QingjianInputMethodService :
 
     override fun toggleSingleChars() = composer.toggleSingleChars()
 
+    override fun canRepair() = composer.canRepair()
+    override fun startRepair(sameKeys: Boolean) = composer.startRepair(sameKeys)
+    override fun cancelRepair() = composer.cancelRepair()
+    override fun pollRepair() = composer.pollRepair()
+    override fun selectRepair(index: Int, picks: IntArray?) {
+        if (!composer.selectRepair(index, picks)) toast(getString(R.string.grid_edit_unavailable))
+    }
+
     override fun clearComposition() = composer.onKey(Key.Clear)
 
     override fun showKeyboard() {
@@ -461,25 +468,27 @@ class QingjianInputMethodService :
         panel?.keyboard?.setSideItems(
             when {
                 composer.page == Composer.Page.NUMBERS -> KeyboardLayout.NUMBER_SIDE
-                else -> pinyinChoices.ifEmpty { KeyboardLayout.sidePunctuation(composer.options.fullWidthPunctuation) }
+                else -> pinyinChoices.ifEmpty {
+                    KeyboardLayout.sidePunctuation(composer.options.fullWidthPunctuation,
+                        panel?.settings?.quickMarks ?: KeyboardLayout.DEFAULT_MARKS)
+                }
             },
         )
     }
 
-    override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat).also { paste.onTyping() }
+    private fun onTyping() {
+        panel?.bar?.expireDelete()
+        paste.onTyping()
+    }
 
-    override fun onKeyChoice(text: String) = composer.onKeyChoice(text).also { paste.onTyping() }
+    override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat).also { onTyping() }
+
+    override fun onKeyChoice(text: String) = composer.onKeyChoice(text).also { onTyping() }
 
     override fun onLanguageChoice(index: Int) = composer.chooseLanguage(Language.entries[index])
 
-    /** 语言换了：记进设置（自己写的不重建键盘），中英键跟着重画。 */
     override fun onLanguageChanged() {
-        writeSettings {
-            Settings.preferences(this).edit()
-                .putString(Settings.KEY_LANGUAGE, composer.language.name)
-                .putString(Settings.KEY_PARTNER, composer.partner.name)
-                .commit()
-        }
+        writeSettings { languages.remember(composer, currentInputEditorInfo) }
         showKeyboard()
     }
 
@@ -492,6 +501,8 @@ class QingjianInputMethodService :
     override fun onMoveCaret(index: Int) = composer.moveCaret(index)
 
     override fun onSelectTranslation(index: Int, sense: Int) = composer.selectTranslation(index, sense)
+
+    override fun onPriority(index: Int, value: Int) = composer.setPriority(index, value)
 
     override fun onForget(index: Int) = composer.forget(index)
 
@@ -533,48 +544,14 @@ class QingjianInputMethodService :
         if (candidates && composer.singleChars) composer.toggleSingleChars()
     }
 
-    override fun commitText(text: String) = composer.commitPanelText(text).also { paste.onTyping() }
+    override fun commitText(text: String) = composer.commitPanelText(text).also { onTyping() }
 
     override fun commitSymbol(text: String) = composer.commitPanelSymbol(text)
 
     override fun deleteBackward() = composer.onKey(Key.Backspace)
 
-    /**
-     * 交给输入框当方向键处理：上下要按排版走（第一行再上是行首、最后一行再下是行尾），只有输入框自己算得出；
-     * 选着时模拟按住 Shift 再按方向键，同接着实体键盘时的选字（文本框认的是按住的 Shift，不是按键事件上的标记），
-     * 开头 / 结尾是 Ctrl + Home / End。
-     * 走动的那头已经在最前（最后）时不再往前（往后）发：输入框不收的方向键系统拿去挪焦点，会跳到别的控件上、键盘也跟着收起。
-     */
     override fun moveCursor(move: CursorMove, selecting: Boolean) {
-        val connection = connection ?: return
-        if (!selecting || selectionStart == selectionEnd || selectionAnchor != selectionStart && selectionAnchor != selectionEnd) {
-            selectionAnchor = selectionStart
-        }
-        val backward = move == CursorMove.LEFT || move == CursorMove.UP || move == CursorMove.START
-        // 不选时有选区，方向键只是把它收起来，不会走到边上
-        val collapsed = selectionStart == selectionEnd
-        val atEdge = when {
-            !selecting && !collapsed -> false
-            backward -> (collapsed || selectionAnchor == selectionEnd) && connection.getTextBeforeCursor(1, 0).isNullOrEmpty()
-            else -> (collapsed || selectionAnchor == selectionStart) && connection.getTextAfterCursor(1, 0).isNullOrEmpty()
-        }
-        if (atEdge) return
-        val code = when (move) {
-            CursorMove.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
-            CursorMove.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
-            CursorMove.UP -> KeyEvent.KEYCODE_DPAD_UP
-            CursorMove.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
-            CursorMove.START -> KeyEvent.KEYCODE_MOVE_HOME
-            CursorMove.END -> KeyEvent.KEYCODE_MOVE_END
-        }
-        val shift = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
-        val ctrl = if (move == CursorMove.START || move == CursorMove.END) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0
-        val now = SystemClock.uptimeMillis()
-        fun send(action: Int, key: Int, meta: Int) = connection.sendKeyEvent(KeyEvent(now, now, action, key, 0, meta))
-        if (selecting) send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, shift)
-        send(KeyEvent.ACTION_DOWN, code, shift or ctrl)
-        send(KeyEvent.ACTION_UP, code, shift or ctrl)
-        if (selecting) send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0)
+        connection?.let { cursor.move(it, move, selecting, selectionStart, selectionEnd) }
     }
 
     override fun editText(id: Int) {
@@ -759,9 +736,31 @@ class QingjianInputMethodService :
 
     override fun onVoiceRelease(cancel: Boolean) = voice.release(cancel)
 
-    override fun onSwipe(input: String) = composer.onSwipe(input).also { paste.onTyping() }
+    override fun onSwipe(input: String) = composer.onSwipe(input).also { onTyping() }
 
-    override fun onBackspaceDown() = composer.onBackspaceDown()
+    override val cursorPosition: Int get() = if (editor == null && !hasSelection) selectionEnd else -1
+
+    private val languages = AppLanguage(this)
+    private val rangeDelete = RangeDelete()
+    override val canDragDelete get() = cursorPosition > 0 && shownPreedit.isEmpty() &&
+        !composer.privateInput && !composer.directInput && shownCandidates.none { it.undo || it.contact }
+
+    override fun previewDelete(steps: Int, start: Boolean) {
+        if (start && canDragDelete) rangeDelete.begin(connection, cursorPosition)
+        rangeDelete.preview(connection, steps)
+    }
+
+    override fun finishDelete(delete: Boolean) {
+        val undo = rangeDelete.finish(connection, delete) ?: return
+        composer.abandon()
+        panel?.bar?.showDeleteUndo(undo.cursor) {
+            if (!undo.restore(connection)) toast(getString(R.string.undo_drag_expired))
+        }
+    }
+
+    override fun onReselect(): Boolean = composer.reselect()
+
+    override fun onBackspaceDown() = composer.onBackspaceDown().also { panel?.bar?.expireDelete() }
 
     override fun onClearBefore() = composer.clearBefore()
 

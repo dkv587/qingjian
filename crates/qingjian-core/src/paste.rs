@@ -14,10 +14,16 @@ pub enum Paste {
     Phone,
     Link,
     Tracking,
+    Delivery,
     Text,
 }
 
 impl Paste {
+    /// 点击后再拆分，一次仅返回指定字段。
+    pub fn delivery_field(text: &str, index: usize) -> Option<String> {
+        crate::delivery::split(text)?.into_iter().nth(index)
+    }
+
     /// 手机号和运单只认完整格式。没有承运商前缀的长数字可能是账号，按普通文字处理。
     pub fn detect(text: &str) -> Option<Self> {
         static PHONE: LazyLock<Regex> = LazyLock::new(|| {
@@ -44,6 +50,8 @@ impl Paste {
             Self::Tracking
         } else if LINK.is_match(value) {
             Self::Link
+        } else if crate::delivery::split(value).is_some() {
+            Self::Delivery
         } else {
             Self::Text
         })

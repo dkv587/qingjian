@@ -22,9 +22,27 @@ object KeyboardLayout {
         return Key.Text(if (fullWidth) full.toString() else half.toString(), weight, punct = half)
     }
 
-    /** 不在组句时拼音列里放的标点；、和 … 没有对应的半角键，总是全角。 */
-    fun sidePunctuation(fullWidth: Boolean): List<String> =
-        listOf('，', '。', '？', '！').map { punct(it, fullWidth).text } + listOf("、", punct('：', fullWidth).text, "…")
+    const val DEFAULT_MARKS = "，。？！、：…"
+
+    /** 保持填写顺序。全角与半角的常用标点共用一个键位，避免切换宽度后重复。 */
+    fun normalizeMarks(raw: String): String? {
+        if (raw.isBlank()) return DEFAULT_MARKS
+        val marks = raw.codePoints().toArray().map { code ->
+            if (Character.isLetterOrDigit(code) || Character.isWhitespace(code) ||
+                Character.getType(code) !in Character.DASH_PUNCTUATION.toInt()..Character.OTHER_SYMBOL.toInt() &&
+                Character.getType(code) !in Character.INITIAL_QUOTE_PUNCTUATION.toInt()..Character.FINAL_QUOTE_PUNCTUATION.toInt()) return null
+            val full = PUNCTUATION.entries.find { it.value.code == code }?.key
+            full?.toString() ?: String(Character.toChars(code))
+        }
+        if (marks.size !in 1..12 || marks.distinct().size != marks.size) return null
+        return marks.joinToString("")
+    }
+
+    fun sidePunctuation(fullWidth: Boolean, marks: String = DEFAULT_MARKS): List<String> =
+        marks.codePoints().toArray().map { code ->
+            val item = String(Character.toChars(code))
+            if (item.length == 1 && item[0] in PUNCTUATION) punct(item[0], fullWidth).text else item
+        }
 
     /** 拼音列里点的标点按哪个键算：认得的走 Core 的标点转换，其余原样。 */
     fun sideKey(item: String): Key.Text {

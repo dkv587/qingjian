@@ -8,7 +8,7 @@ import android.graphics.RectF
 
 /** 工具栏、面板与 App 页面的线条图标，画在 24×24 的格子里再按尺寸缩放；与 [app.qingjian.inputmethod.keyboard.paint.KeyIcons] 同一种画法。 */
 object PanelIcons {
-    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND, GEAR, ADD_TOOL, VIBRATE, POPUP, SWIPE, FLOATING, COLUMNS, SINGLE, SWAP, TRADITIONAL }
+    enum class Icon { BACK, CHEVRON, EXPAND, COLLAPSE, CLOSE, HIDE, EMOJI, KEYBOARD, SYMBOLS, RESIZE, MIC, CLIPBOARD, TRANSLATE, CLEAR, PLUS, TRASH, UNDO, PEN, TOP, SPLIT, COPY, SAVE, SETTINGS, GLOBE, LOCK, UNLOCK, CHECK, INFO, HOME, BOOK, USER, CHART, CLOUD, PALETTE, PHRASES, TUNE, MINUS, SEARCH, DEVICE, CURSOR, UP, DOWN, LEFT, RIGHT, BACKSPACE, CUT, PASTE, SELECT_ALL, TO_START, TO_END, FULL_SIZE, ADJUST, ONE_HAND, GEAR, ADD_TOOL, VIBRATE, POPUP, SWIPE, FLOATING, COLUMNS, SINGLE, SWAP, TRADITIONAL }
 
     private val path = Path()
     private val oval = RectF()
@@ -21,6 +21,10 @@ object PanelIcons {
             Icon.CHEVRON -> polyline(9.5f, 6f, 15.5f, 12f, 9.5f, 18f)
             Icon.EXPAND -> polyline(6f, 9.5f, 12f, 15.5f, 18f, 9.5f)
             Icon.COLLAPSE -> polyline(6f, 14.5f, 12f, 8.5f, 18f, 14.5f)
+            Icon.CLOSE -> {
+                polyline(5.5f, 5.5f, 18.5f, 18.5f)
+                polyline(18.5f, 5.5f, 5.5f, 18.5f)
+            }
             Icon.HIDE -> polyline(5f, 9f, 12f, 16f, 19f, 9f)
             Icon.FULL_SIZE, Icon.ADJUST -> {
                 polyline(14f, 4f, 20f, 4f, 20f, 10f)

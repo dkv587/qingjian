@@ -111,11 +111,9 @@ internal class LandscapeGrid(
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked != MotionEvent.ACTION_MOVE) removeCallbacks(choices)
             if (bar.choicesOpen) {
-                val origin = IntArray(2)
-                bar.getLocationOnScreen(origin)
                 pressedIndex = -1
                 invalidate()
-                return bar.onPopupTouch(event, event.rawY - origin[1])
+                return bar.onPopupTouch(event)
             }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

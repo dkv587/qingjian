@@ -4,6 +4,7 @@ import android.view.inputmethod.InputConnection
 import app.qingjian.inputmethod.core.frame.Frame
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,6 +12,7 @@ class EditorCompositionTest {
     private val editor = EditorComposition()
     private val calls = mutableListOf<String>()
     private var before = ""
+    private var after: String? = ""
     private val connection = Proxy.newProxyInstance(
         InputConnection::class.java.classLoader, arrayOf(InputConnection::class.java),
     ) { _, method, args ->
@@ -19,12 +21,34 @@ class EditorCompositionTest {
                 calls.add("read")
                 before.takeLast(args[0] as Int)
             }
+            "getTextAfterCursor" -> {
+                calls.add("readAfter")
+                after?.take(args[0] as Int)
+            }
             else -> {
                 calls.add(listOfNotNull(method.name, args?.firstOrNull()).joinToString("/"))
                 true
             }
         }
     } as InputConnection
+
+    @Test fun retryValidatesEditorPositionAndOriginalText() {
+        before = "我想开发"
+        val word = requireNotNull(LastWord.capture(connection, 2, "开发", "52432"))
+        assertTrue(word.matches(connection, 4))
+        assertFalse(word.matches(connection, 3))
+        assertFalse(word.matches(EditorCompositionTest().connection, 4))
+        before = "我想开打"
+        assertFalse(word.matches(connection, 4))
+        assertTrue(LastWord.capture(connection, -1, "开发", "52432") == null)
+        assertTrue(LastWord.capture(connection, 2, "开发", "") == null)
+    }
+
+    @Test fun retractionExemptsOnlyOneEmptyEditorCallback() {
+        editor.expectRetraction()
+        assertFalse(editor.wasCleared(connection, 2, 0, 0))
+        assertTrue(editor.wasCleared(connection, 2, 0, 0))
+    }
 
     private fun type(spelling: String, held: Int = 0, commit: String = "") {
         editor.apply(connection, Frame.EMPTY.copy(preedit = spelling, heldCodePoints = held, commit = commit), true)
@@ -39,6 +63,57 @@ class EditorCompositionTest {
         type("ni")
         type("")
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun sendClearsOnlyPendingSpellingWithoutWritingToEditor() {
+        before = "你好"
+        type("ma")
+        before = ""
+        assertTrue(editor.wasCleared(connection, 2, 0, 0))
+        assertEquals(listOf("read", "readAfter"), calls)
+    }
+
+    @Test fun startingInAnEmptyFieldOrChangingSelectionKeepsSpelling() {
+        type("ma")
+        assertFalse(editor.wasCleared(connection, 0, 0, 0))
+        assertFalse(editor.wasCleared(connection, -1, 0, 0))
+        assertFalse(editor.wasCleared(connection, 2, 0, 2))
+        assertFalse(editor.wasCleared(connection, 2, 1, 1))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun movingToStartOrUnreadableContextIsNotASend() {
+        type("ma")
+        after = "你好"
+        assertFalse(editor.wasCleared(connection, 2, 0, 0))
+        after = null
+        assertFalse(editor.wasCleared(connection, 2, 0, 0))
+        assertFalse(editor.wasCleared(null, 2, 0, 0))
+        before = "你好"
+        after = ""
+        assertFalse(editor.wasCleared(connection, 2, 0, 0))
+    }
+
+    @Test fun consecutiveRestartsCanConfirmClearOnTheNewConnection() {
+        type("ma")
+        after = null
+        assertFalse(editor.wasCleared(connection, 2, 0, 0))
+        editor.resume()
+        after = ""
+        assertTrue(editor.wasCleared(connection, 0, 0, 0))
+        assertFalse(editor.wasCleared(connection, 0, 0, 0))
+    }
+
+    @Test fun retryDoesNotClearNewTypingOrFollowCursorMoves() {
+        type("ma")
+        assertFalse(editor.wasCleared(null, 2, 0, 0))
+        type("man")
+        assertFalse(editor.wasCleared(connection, 0, 0, 0))
+        assertFalse(editor.wasCleared(null, 2, 0, 0))
+        after = "你好"
+        assertFalse(editor.wasCleared(connection, 0, 0, 0))
+        after = ""
+        assertFalse(editor.wasCleared(connection, 0, 0, 0))
     }
 
     @Test fun confirmAfterRestartDoesNotRemoveMatchingOriginalText() {
@@ -63,6 +138,7 @@ class EditorCompositionTest {
     @Test fun undoRemovesOnlyTheHeldPrefixAndKeepsWholeCodePoints() {
         type("𠮷ta", held = 1)
         type("ji'ta")
+        assertFalse(editor.wasCleared(connection, 2, 0, 0))
         assertEquals(
             listOf("beginBatchEdit", "setComposingText/𠮷", "endBatchEdit",
                 "beginBatchEdit", "setComposingText/", "finishComposingText", "endBatchEdit"), calls,

@@ -20,9 +20,11 @@ fn candidate(text: &str, senses: &[(Option<&'static str>, &str, bool)]) -> Frame
                 fresh,
             })
             .collect(),
+        priority: None,
         forgettable: true,
         cloud: false,
         contact: false,
+        contact_detail: false,
         follow_up: false,
         undo: false,
         diff: Vec::new(),
@@ -159,6 +161,7 @@ fn pinned_syllables_are_their_own_underlined_segment() {
     let frame = Frame {
         commit: String::new(),
         replace: 0,
+        retry_keys: String::new(),
         preedit: "开kai'fa".into(),
         preedit_cursor: 7,
         preedit_pinned: (1, 4),

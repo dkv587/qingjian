@@ -15,6 +15,7 @@ mod context_order;
 mod correction;
 mod custom;
 mod direct_aux;
+mod edited;
 mod email;
 mod emoji;
 mod english;

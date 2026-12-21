@@ -10,6 +10,10 @@ import app.qingjian.inputmethod.core.Engine
 import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.settings.widget.Sheet
+import app.qingjian.inputmethod.settings.backup.BackupArchive
+import app.qingjian.inputmethod.settings.backup.BackupSettings
+import java.io.File
+import java.nio.file.Files
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -33,6 +37,14 @@ class AdvancedActivity : PageActivity() {
         }),
         ui.group(
             null,
+            ui.button(R.string.personal_backup, R.string.personal_backup_note,
+                busy = getString(R.string.personal_busy).takeIf { transferring }) {
+                if (!transferring) pickTarget(BACKUP)
+            },
+            ui.button(R.string.personal_restore, R.string.personal_restore_note) {
+                if (!transferring) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"), RESTORE)
+            },
             ui.button(R.string.export_title, R.string.export_short_note, busy = getString(R.string.export_running).takeIf { exporting }) { pickTarget() },
             ui.button(R.string.clear_learning_title, R.string.clear_learning_note, danger = true) { chooseParts() },
         ),
@@ -50,7 +62,11 @@ class AdvancedActivity : PageActivity() {
     )
 
     private fun pickTarget(request: Int = CREATE_ZIP) {
-        val name = if (request == PACK_LOGS) "qingjian-logs" else "qingjian-data"
+        val name = when (request) {
+            PACK_LOGS -> "qingjian-logs"
+            BACKUP -> "qingjian-backup"
+            else -> "qingjian-data"
+        }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("application/zip")
@@ -63,6 +79,13 @@ class AdvancedActivity : PageActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         val target = data?.data
         if (resultCode != RESULT_OK || target == null) return
+        if (requestCode == BACKUP || requestCode == RESTORE) {
+            if (requestCode == RESTORE) {
+                Sheet.confirm(this, ui, getString(R.string.personal_restore), getString(R.string.personal_warning),
+                    getString(R.string.personal_replace)) { transfer(target, true) }
+            } else transfer(target, false)
+            return
+        }
         if (requestCode == PACK_LOGS) {
             packLogs(target)
             return
@@ -82,6 +105,80 @@ class AdvancedActivity : PageActivity() {
                     { Notice.show(this, ui, getString(R.string.export_done, it), Notice.Kind.OK) },
                     { Notice.show(this, ui, getString(R.string.export_failed), Notice.Kind.FAIL) },
                 )
+            }
+        }
+    }
+
+    private var transferring = false
+
+    private fun transfer(uri: Uri, restore: Boolean) {
+        if (transferring) return
+        transferring = true
+        rebuild()
+        if (!restore) Engine.flushAll()
+        val user = Engine.userDir(this)
+        val settings = prefs.all
+        thread(name = "qingjian-backup") {
+            var stage: File? = null
+            val result = runCatching {
+                if (restore) {
+                    val dir = Files.createTempDirectory(cacheDir.toPath(), "restore-").toFile()
+                    stage = dir
+                    val values = requireNotNull(contentResolver.openInputStream(uri)).use { BackupArchive.read(it, dir) }
+                    validateTables(dir)
+                    values
+                } else {
+                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { BackupArchive.write(it, user, settings) }
+                    null
+                }
+            }
+            runOnUiThread {
+                val success = result.mapCatching { values ->
+                    if (values != null && !isDestroyed && !isFinishing) {
+                        val previous = prefs.all
+                        Engine.restorePersonal {
+                            BackupArchive.replace(user, requireNotNull(stage)) {
+                                try {
+                                    BackupSettings.apply(prefs, values)
+                                } catch (failure: Exception) {
+                                    BackupSettings.apply(prefs, previous)
+                                    throw failure
+                                }
+                            }
+                        }
+                    }
+                }.isSuccess
+                stage?.let { thread(name = "qingjian-backup-clean") { it.deleteRecursively() } }
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                transferring = false
+                rebuild()
+                val message = when {
+                    !success && restore -> R.string.personal_invalid
+                    !success -> R.string.export_failed
+                    restore -> R.string.personal_restored
+                    else -> R.string.personal_saved
+                }
+                Notice.show(this, ui, getString(message), if (success) Notice.Kind.OK else Notice.Kind.FAIL)
+            }
+        }
+    }
+
+    private fun validateTables(dir: File) {
+        val phrases = File(dir, "phrases.json")
+        if (phrases.exists()) {
+            val entries = org.json.JSONArray(phrases.readText())
+            repeat(entries.length()) {
+                val phrase = entries.getJSONObject(it)
+                require(phrase.get("text") is String && phrase.get("group") is String)
+                require(!phrase.has("code") || phrase.get("code") is String)
+            }
+        }
+        val priorities = File(dir, "candidate-priorities.json")
+        if (priorities.exists()) {
+            val entries = org.json.JSONObject(priorities.readText())
+            entries.keys().forEach { key ->
+                val words = entries.getJSONObject(key)
+                words.keys().forEach { require(words.get(it) in listOf(-1, 1)) }
             }
         }
     }
@@ -173,5 +270,7 @@ class AdvancedActivity : PageActivity() {
     private companion object {
         const val CREATE_ZIP = 1
         const val PACK_LOGS = 2
+        const val BACKUP = 3
+        const val RESTORE = 4
     }
 }

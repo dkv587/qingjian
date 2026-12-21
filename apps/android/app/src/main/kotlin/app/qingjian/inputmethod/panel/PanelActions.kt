@@ -1,5 +1,6 @@
 package app.qingjian.inputmethod.panel
 
+import app.qingjian.inputmethod.core.frame.RepairResults
 import app.qingjian.inputmethod.core.store.PhraseItem
 import app.qingjian.inputmethod.settings.Settings
 import app.qingjian.inputmethod.settings.page.PageActivity
@@ -33,6 +34,13 @@ interface PanelActions {
 
     /** 候选展开里点了「全部 / 单字」。 */
     fun toggleSingleChars()
+
+    /** 九键展开面板专用。返回 null 代表计算中，没有备选时仍可能有换字预览。 */
+    fun canRepair(): Boolean
+    fun startRepair(sameKeys: Boolean): Boolean
+    fun pollRepair(): RepairResults?
+    fun cancelRepair()
+    fun selectRepair(index: Int, picks: IntArray? = null)
 
     /** 点展开面板的拼音列。 */
     fun chooseGridPinyin(item: String)

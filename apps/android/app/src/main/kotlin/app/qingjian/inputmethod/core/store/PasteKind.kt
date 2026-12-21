@@ -2,4 +2,4 @@
 
 package app.qingjian.inputmethod.core.store
 
-enum class PasteKind { OTP, PHONE, LINK, TRACKING, TEXT }
+enum class PasteKind { OTP, PHONE, LINK, TRACKING, DELIVERY, TEXT }

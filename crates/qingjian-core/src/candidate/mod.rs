@@ -10,6 +10,7 @@ mod language;
 mod layout;
 mod list;
 mod part_of_speech;
+mod preferences;
 mod sense;
 mod translation;
 
@@ -22,6 +23,7 @@ pub use language::{LEARNING_LANGUAGE_OFF, Language, UnknownLanguage, learning_la
 pub use layout::{CandidateLayout, Cell, GRID_ROWS, Grid, MAX_CELL_EMS, arrows};
 pub use list::CandidateList;
 pub use part_of_speech::{PartOfSpeech, UnknownPartOfSpeech};
+pub use preferences::Preferences;
 pub use sense::Sense;
 pub use translation::Translation;
 

@@ -6,6 +6,8 @@ mod edge;
 mod keypad;
 mod lattice;
 mod position;
+pub mod repair;
+mod replacement;
 mod shape;
 mod table;
 
@@ -13,6 +15,7 @@ pub use edge::LatticeEdge;
 pub use keypad::Keypad;
 pub use lattice::Lattice;
 pub use position::Position;
+pub use replacement::Edits;
 pub use shape::Shape;
 pub(crate) use table::CodeTable;
 

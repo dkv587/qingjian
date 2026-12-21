@@ -355,3 +355,68 @@ fn clearing_offers_an_undo_until_text_comes_back() {
     session.cleared("abc");
     assert!(session.complete("x").candidates.is_empty());
 }
+
+#[test]
+fn reopen_nine_key_word_keeps_the_original_keys() {
+    let mut s = session();
+    s.set_nine_key(Some(Keypad::Nine));
+    type_keys(&mut s, "52432");
+    let first = s.space();
+    assert_eq!(first.retry_keys, "52432");
+    let again = s.retry_keys(&first.retry_keys);
+    assert_eq!(again.preedit, "kai'fa");
+    assert_eq!(again.candidates[0].text, "开发");
+    assert!(again.commit.is_empty());
+    s.pin("kai");
+    let selected = s.select(0);
+    let restored = s.retry_keys(&selected.retry_keys);
+    assert_eq!(restored.preedit_pinned.1, 3);
+    assert_eq!(restored.candidates[0].text, "开发");
+}
+
+#[test]
+fn priorities_persist_and_do_not_cross_layouts_or_private_inputs() {
+    let dir = std::env::temp_dir().join(format!("qj-preference-{}", std::process::id()));
+    let open = || {
+        Session::new(
+            Engine::new(Dictionary::from_path(sample("dict.tsv")).unwrap()),
+            sample("wubi86.tsv"),
+            sample(""),
+            dir.clone(),
+        )
+    };
+    let mut s = open();
+    s.set_nine_key(Some(Keypad::Nine));
+    type_keys(&mut s, "74");
+    let words = s.push('4');
+    let pos = words
+        .candidates
+        .iter()
+        .position(|c| c.text == "时")
+        .unwrap();
+    let pinned = s.set_priority(pos, 1);
+    assert_eq!(pinned.candidates[0].text, "时");
+    let mut s = open();
+    type_keys(&mut s, "sh");
+    assert_eq!(s.push('i').candidates[0].text, "是");
+    s.clear();
+    s.set_nine_key(Some(Keypad::Nine));
+    type_keys(&mut s, "74");
+    assert_eq!(s.push('4').candidates[0].priority, Some(1));
+    let low = s.set_priority(0, -1);
+    let i = low.candidates.iter().position(|c| c.text == "时").unwrap();
+    assert!(i > 0);
+    assert_eq!(low.candidates[i].priority, Some(-1));
+    assert!(
+        s.set_priority(i, 0)
+            .candidates
+            .iter()
+            .all(|c| c.priority.unwrap_or_default() == 0)
+    );
+    s.clear();
+    s.set_private(true);
+    type_keys(&mut s, "74");
+    assert!(s.push('4').candidates.iter().all(|c| c.priority.is_none()));
+    let _ = std::fs::remove_file(dir.join("candidate-priorities.json"));
+    let _ = std::fs::remove_dir(dir);
+}

@@ -33,7 +33,7 @@ internal class PasteChip(
         PasteKind.PHONE -> R.string.smart_paste_phone
         PasteKind.TRACKING -> R.string.smart_paste_tracking
         PasteKind.TEXT -> R.string.smart_paste_text
-        PasteKind.OTP -> error("Verification codes have a separate action")
+        PasteKind.DELIVERY, PasteKind.OTP -> error("Verification codes have a separate action")
     })
     private val compact = when (kind) {
         PasteKind.PHONE -> context.getString(R.string.smart_paste_phone_short)

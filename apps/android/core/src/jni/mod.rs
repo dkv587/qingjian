@@ -12,6 +12,7 @@ mod logging;
 mod operations;
 mod options;
 mod privacy;
+mod repair;
 mod shuangpin;
 mod stats;
 mod strip;

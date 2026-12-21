@@ -41,6 +41,24 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_detectPaste<'lo
     }
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_deliveryField<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    text: JString<'local>,
+    index: jint,
+) -> jstring {
+    let Ok(text) = env.get_string(&text).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    catch_unwind(|| qingjian_core::paste::Paste::delivery_field(&text, index as usize))
+        .ok()
+        .flatten()
+        .and_then(|value| env.new_string(value).ok())
+        .map(JString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
+}
+
 /// [`crate::clipboard`]：`request` 是 [`ClipboardRequest`] 的 JSON，`limit` 是设置里的最大条数。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_clipboard<'local>(

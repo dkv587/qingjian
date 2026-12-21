@@ -100,7 +100,7 @@ class Toolbar(
     fun onUndo(x: Float, y: Float) = x in undoBounds.left..undoBounds.right &&
         kotlin.math.abs(y - undoBounds.centerY()) <= 24 * density
 
-    private fun drawUndo(canvas: Canvas, width: Int, cy: Float) {
+    private fun drawUndo(canvas: Canvas, width: Int, cy: Float, undoLabel: String) {
         val cx = width / 2f
         val radius = 18 * density
         val halfWidth = minOf(62 * density, middleWidth(width) / 2)
@@ -166,14 +166,14 @@ class Toolbar(
         canvas.restore()
     }
 
-    fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true, undo: Boolean = false) {
+    fun draw(canvas: Canvas, viewWidth: Int, showTools: Boolean = true, undo: Boolean = false, label: String = undoLabel) {
         // 首排键面上方另有约 3 dp 的缝，圆钮取这段空间的中线。
         val cy = barHeight / 2 + 1.5f * density
         val row = layoutFor(viewWidth)
         drawLogo(canvas, logoSlot / 2, cy)
         button(canvas, viewWidth - hideSlot / 2, cy, 32f * density, Icon.HIDE)
         if (undo) {
-            drawUndo(canvas, viewWidth, cy)
+            drawUndo(canvas, viewWidth, cy, label)
         } else if (showTools && row.diameter > 0f) {
             canvas.save()
             canvas.clipRect(row.left, 0f, row.right, barHeight)

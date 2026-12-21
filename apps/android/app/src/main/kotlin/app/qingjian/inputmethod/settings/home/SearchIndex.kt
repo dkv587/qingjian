@@ -76,9 +76,12 @@ object SearchIndex {
             R.string.swipe_input_title to R.string.swipe_input_note,
             R.string.flick_symbols_title to R.string.flick_symbols_note,
             R.string.long_press_upper_title to R.string.long_press_upper_note,
+            R.string.quick_marks to R.string.quick_marks_note,
+            R.string.drag_delete_title to R.string.drag_delete_note,
             R.string.flick_clear_title to R.string.flick_clear_note,
             R.string.space_cursor_title to R.string.space_cursor_note,
             R.string.voice_hold_space_title to R.string.voice_hold_space_note,
+            R.string.app_language_title to R.string.app_language_note,
             R.string.keep_chinese_title to R.string.keep_chinese_note,
             R.string.page_floating_keyboard to R.string.floating_link_note,
         ) + page(
@@ -132,6 +135,8 @@ object SearchIndex {
             R.string.storage_title to R.string.storage_summary,
         ) + page(
             AdvancedActivity::class.java, R.string.page_advanced,
+            R.string.personal_backup to R.string.personal_backup_note,
+            R.string.personal_restore to R.string.personal_restore_note,
             R.string.export_title to R.string.export_short_note,
             R.string.clear_learning_title to R.string.clear_learning_note,
             R.string.logs_verbose_title to R.string.logs_verbose_note,

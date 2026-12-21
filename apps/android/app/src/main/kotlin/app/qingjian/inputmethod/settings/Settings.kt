@@ -1,5 +1,6 @@
 package app.qingjian.inputmethod.settings
 
+import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import android.content.Context
 import android.content.SharedPreferences
 import app.qingjian.inputmethod.core.InputOptions
@@ -46,6 +47,8 @@ data class Settings(
     val longPressUpper: Boolean,
     /** 在删除键上往上一划清掉光标前的全部文字（缺省开），候选条上给「撤销」。 */
     val flickClear: Boolean,
+    val dragDelete: Boolean,
+    val quickMarks: String,
     /** 按住空格左右滑逐字挪光标（缺省开）；关了空格上横滑不响应。 */
     val spaceCursor: Boolean,
     /** 符号面板侧栏的位置。 */
@@ -111,12 +114,15 @@ data class Settings(
         const val KEY_PARTNER = "language_partner"
         const val KEY_TRANSLATE_SOURCE = "translate_source"
         const val KEY_TRANSLATE_TARGET = "translate_target"
+        const val KEY_APP_LANGUAGE = "per_app_language"
         const val KEY_KEEP_CHINESE = "keep_chinese"
         const val KEY_VOICE_HOLD_SPACE = "voice_hold_space"
         const val KEY_SWIPE_INPUT = "swipe_input"
         const val KEY_FLICK_SYMBOLS = "flick_symbols"
         const val KEY_LONG_PRESS_UPPER = "long_press_upper"
         const val KEY_SPACE_CURSOR = "space_cursor"
+        const val KEY_QUICK_MARKS = "quick_marks"
+        const val KEY_DRAG_DELETE = "drag_delete"
         const val KEY_FLICK_CLEAR = "flick_clear"
         const val KEY_ARRANGEMENT = "arrangement"
         const val KEY_SHUANGPIN = "shuangpin_scheme"
@@ -217,6 +223,9 @@ data class Settings(
                 swipeInput = prefs.getBoolean(KEY_SWIPE_INPUT, false),
                 flickSymbols = prefs.getBoolean(KEY_FLICK_SYMBOLS, true),
                 longPressUpper = prefs.getBoolean(KEY_LONG_PRESS_UPPER, false),
+                quickMarks = KeyboardLayout.normalizeMarks(prefs.getString(KEY_QUICK_MARKS, null).orEmpty())
+                    ?: KeyboardLayout.DEFAULT_MARKS,
+                dragDelete = prefs.getBoolean(KEY_DRAG_DELETE, true),
                 flickClear = prefs.getBoolean(KEY_FLICK_CLEAR, true),
                 spaceCursor = prefs.getBoolean(KEY_SPACE_CURSOR, true),
                 arrangement = Arrangement.entries.firstOrNull { it.name == prefs.getString(KEY_ARRANGEMENT, null) }

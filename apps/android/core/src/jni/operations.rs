@@ -9,6 +9,33 @@ use super::frame;
 use crate::session::Session;
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setPriority<'local>(
+    env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    index: jint,
+    value: jint,
+) -> jstring {
+    let (Ok(index), Ok(value)) = (usize::try_from(index), i8::try_from(value)) else {
+        return std::ptr::null_mut();
+    };
+    frame(env, handle, |session| session.set_priority(index, value))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_retryKeys<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    keys: JString<'local>,
+) -> jstring {
+    let Ok(keys) = env.get_string(&keys).map(String::from) else {
+        return std::ptr::null_mut();
+    };
+    frame(env, handle, |session| session.retry_keys(&keys))
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_push<'local>(
     env: JNIEnv<'local>,
     _this: JObject<'local>,

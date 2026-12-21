@@ -27,6 +27,7 @@ internal object Native {
 
     external fun destroy(handle: Long)
 
+    external fun retryKeys(handle: Long, keys: String): String?
     external fun push(handle: Long, codePoint: Int): String?
 
     external fun backspace(handle: Long, repeat: Boolean): String?
@@ -42,11 +43,18 @@ internal object Native {
     /** 展开面板的「全部 / 单字」：切换这段组句的单字模式。 */
     external fun toggleSingleChars(handle: Long): String?
 
+    external fun canRepair(handle: Long): Boolean
+    external fun startRepair(handle: Long, sameKeys: Boolean): Boolean
+    external fun cancelRepair(handle: Long)
+    external fun pollRepair(handle: Long): String?
+    external fun selectRepair(handle: Long, index: Int, picks: IntArray?): String?
+
     /** 点了拼音行第 [index] 个字之后：拼音里的光标挪过去。 */
     external fun moveCaret(handle: Long, index: Int): String?
 
     external fun selectTranslation(handle: Long, index: Int, sense: Int): String?
 
+    external fun setPriority(handle: Long, index: Int, value: Int): String?
     external fun forget(handle: Long, index: Int): String?
 
     external fun commitRaw(handle: Long): String?
@@ -177,6 +185,7 @@ internal object Native {
     external fun codeView(text: String): String?
 
     /** Core 剪贴板分类 JSON，验证码额外携带 code 与 contextual。 */
+    external fun deliveryField(text: String, index: Int): String?
     external fun detectPaste(text: String): String?
 
     /** 拆词：一段文字切成可点选的小块（JSON 字符串数组）。 */

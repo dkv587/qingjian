@@ -34,9 +34,9 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
     /** 主题底色；还没画过为透明。 */
     val background: Int get() = image?.background ?: 0
 
-    /** 关译词时与键盘共用底板，展开箭头对齐候选格。 */
+    /** 关译词时与键盘共用底板，右端按钮对齐候选格。 */
     val onBoard: Boolean get() = image?.onBoard == true
-    val expandCenter: Float
+    val actionCenter: Float
         get() {
             val top = image?.candidatesTop ?: 0
             if (onBoard && top > 0) image?.hits?.firstOrNull()?.let { return it.rect.centerY() }

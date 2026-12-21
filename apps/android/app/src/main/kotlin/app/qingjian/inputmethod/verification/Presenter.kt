@@ -4,6 +4,9 @@ package app.qingjian.inputmethod.verification
 
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
+import android.text.InputType
+import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.core.store.PasteKind
 import android.os.Looper
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.service.InputPanel
@@ -36,10 +39,15 @@ class Presenter(
         if (!item.isCode && canOffer(item)) Inbox.consume(item)
     }
 
+    private fun phoneField() = service.currentInputEditorInfo?.let {
+        it.inputType and InputType.TYPE_MASK_CLASS == InputType.TYPE_CLASS_PHONE
+    } == true
+
     private fun canOffer(item: Suggestion): Boolean {
         val info = service.currentInputEditorInfo ?: return false
+        val kind = if (item.hint.kind == PasteKind.DELIVERY && phoneField()) PasteKind.PHONE else item.hint.kind
         return panel() != null && service.isInputViewShown && !editingInternally() &&
-            acceptsPaste(info.inputType, info.imeOptions, item.hint.kind)
+            acceptsPaste(info.inputType, info.imeOptions, kind)
     }
 
     fun refresh() {
@@ -58,7 +66,19 @@ class Presenter(
                 }
             }
         }
-        if (item.isCode) {
+        if (item.hint.kind == PasteKind.DELIVERY) {
+            host.showDelivery(phoneField(), paste = { index ->
+                if (!canOffer(item) || panel()?.bar?.acceptsSuggestions != true ||
+                    (phoneField() && index != 1)) return@showDelivery
+                if (index == -1) {
+                    action()
+                } else {
+                    val field = textFor(item)?.let { Native.deliveryField(it, index) }
+                    if (field == null) Inbox.consume(item)
+                    else service.currentInputConnection?.commitText(field, 1)
+                }
+            }, dismiss = { Inbox.consume(item) })
+        } else if (item.isCode) {
             val label = if (item.masked) service.getString(R.string.verification_code_masked)
                 else service.getString(R.string.otp_suggestion, item.hint.code)
             host.showOtp(label, action)

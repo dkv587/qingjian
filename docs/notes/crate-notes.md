@@ -22,6 +22,8 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 ## crates/qingjian-core
 
+- `candidate::Preferences` 保存按输入方案和输入码指定的候选排序。只移动现有候选，先提置顶项，降权项保留在显示范围内以便恢复。Android Session 将其单独存入用户目录的 `candidate-priorities.json`，不改词频。
+
 各模块的规则与常数依据写在代码的 `///` 里，这里只记跨模块的约定、配置键、数据文件与代码里看不出的坑。
 
 **模块地图**
@@ -174,6 +176,10 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 删除整句（`Engine::forget`）清选择记录与用户词，短整句再用 `forget_pair` 删相邻两词的转移；退格撤回（`apply_retraction`）在新选候选的读音键与刚删那次的键串一致时也触发（手误打成 `zuoshangjao` 纠回再选）。
 - 没接选词模型时的单字调序在 `engine/choice/context.rs`：按上文、个人接续、位置先验与最近纠正（`RecentPicks`，只记没要首选、挑了别的单字的那次，只在内存）重排前一页单字。
   章句是词级模型，高频双字词合成了一个词，单字上文时补算 `ln P(prev+c) − ln P(prev)`（`好` 后 `ba` 出 吧）。逐字新用户回放脚本是 `eval-dev/scripts/synth_char_user.py`。
+- 九键「整句」调用 `nine_key::repair::alternatives`，按原数字串查完整音节路径。轻量语言模型和一元词频复用词库、分开缓存，各取最多五条，交替选取并过滤屏蔽词。Android 在字形转换、去重及排除普通候选后展示最多三条，按需查询，不参与原首选排序。
+- 九键局部换字用 `nine_key::repair::editable_alternatives` 复用整句模型路径。首选输出和完整路径逐字对齐后，按每个位置原键码查同码单字，按词频去重取最多 64 个，再用 `score_text_trigram` 给替换后的完整句子排序。过滤原字、屏蔽词、重复字形及繁体转换连带改变其他位置的结果，每个位置最多五条。连续换字复用首选各位置的列表，确认时再检查合并后的整句及字形。用户明确选中同码整句或确认换字时，能完整回拼原键串的 2 到 8 字句沿用用户词与选择记录，长度上限与九键词级搜索的 MAX_WORD_SYLLABLES 一致。预览和取消不写入，私密输入和禁学仍由 MutedLearner 控制。
+- 智能剪贴板在验证码优先的前提下识别单份中文收件信息，支持带标签或按姓名、手机号、地址分隔的格式。提示阶段只返回 Delivery 类别，点击时用 Paste::delivery_field 返回一个字段。
+- 九键手动纠错在 `nine_key/repair.rs`。对 2 到 48 位纯九键码尝试补一个键、撤销一次连按、替换一个共边邻键或交换一对相邻的不同键，只保留能完整回拼的整句路径。一次查询共用 SpanCache，逐个变体检查取消。保留漏按与连按原有的三条，邻键、换序和其他完整路径按分数去重补足六条，原首项留在前两位。只在用户选中后通过 `Engine::accept_repair` 记录本地整句。
 - 九宫格 / 十四键的模糊音与中英混输在 `engine/query/nine_key/{fuzzy,english}.rs`：模糊音按键盘增量建表，拼音行与上屏消耗沿 DAG 对齐，保证模糊音节长度与键数不等时（`94` 对 `zhi`）精确消耗输入键。
 - 时间衰减（`frequency_learner/decay.rs`）只用在排序权重上，记录本身冷了一年（`COLD_DAYS`）才清；最近使用日记在 `*-days.tsv` 侧车里，主表保持旧格式，旧版本读到新文件不丢数据。`--tune decay-days=` 可覆盖半衰期。
 - `InputLog`（`input-log.jsonl`，`[general] input_log` 缺省开，只写本机）：每次上屏一行，给离线回放评测与个人模型用。
@@ -566,8 +572,8 @@ Android 的 `keyboard/landscape` 复用原键盘和候选条，分栏、全宽�
 
 Android 的 `service/floating` 在输入法窗口内等比缩放整块输入视图，触摸区按缩放后的位置和大小交给系统。位置比例和宽度按应用与屏幕方向保存，旧 `game_apps` 仅用于横屏，重新启用后改用 `floating_apps`。
 
-中文拼音的完整组句留在候选条。各布局的 `Frame.preedit_pinned` 起点都用 Unicode 码点数标出已选词与剩余拼音的分界，Android 仅将分界前的文字作为组合文字交给输入框。
+中文拼音的完整组句留在候选条。各布局的 `Frame.preedit_pinned` 起点都用 Unicode 码点数标出已选词与剩余拼音的分界，Android 仅将分界前的文字作为组合文字交给输入框。应用清空消息后，`EditorComposition.wasCleared` 通过光标归零和两侧文本确认清空，排除撤回暂留词的操作。服务丢弃本轮组句并复位键盘。
 
-工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。候选和上屏联想的标准字号均为 18 点，行高 23 点。`Renderer::render_strip` 传出正文排版位置和配色，Android 用系统字体绘制。展开面板用系统常规字重直接绘制候选正文。候选条与横屏分栏共用 `withCandidateStyle`，保留系统字体的原始字高，绘制时给文字候选加描边，纯表情除外。上屏联想用 `FrameCandidate.follow_up` 标记，首项高亮默认关闭，按主题和字号保留原拼音行高度，详见[候选条](android.md#候选条)。
+工具栏位置的拼音候选条在学习语言关闭时复用键盘配色。系统蓝标准字号下，62dp 总高度中拼音行占 24dp（含下方 5dp 间距），候选格占 32dp。候选和上屏联想的标准字号均为 18 点，行高 23 点。`Renderer::render_strip` 传出正文排版位置和配色，Android 用系统字体绘制。展开面板用系统常规字重直接绘制候选正文。候选条与横屏分栏共用 `withCandidateStyle`，保留系统字体的原始字高，绘制时给文字候选加描边，纯表情除外。上屏联想用 `FrameCandidate.follow_up` 标记，首项高亮默认关闭，按主题和字号保留原拼音行高度，通讯录电话和邮箱单独用 `FrameCandidate.contact_detail` 标记。两类提示共用右端 × 收起本轮候选，保留上屏文字，详见[候选条](android.md#候选条)。
 
 屏幕工具栏的复制验证码与系统自动填充使用 `InlineSuggestionsHost`：中间区域横向滚动，两端入口由 `Toolbar` 保留；胶囊高 40dp、宽至多 240dp，远端 Surface 单独裁剪。详见 [内联自动填充](android.md#内联自动填充)。

@@ -18,6 +18,10 @@ pub struct Frame {
     /// 上屏前先删掉光标前几个字符（UTF-16 单位）：选算式结果时把算式换掉；平时为 0。
     pub replace: usize,
 
+    /// 九键整词选定时的原键串，只供本次上屏后重选。
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub retry_keys: String,
+
     /// 组句中的拼音显示形式（`kai'fa`），空表示不在组句。
     pub preedit: String,
 

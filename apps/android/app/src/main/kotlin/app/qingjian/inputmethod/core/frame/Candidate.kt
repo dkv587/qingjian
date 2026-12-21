@@ -14,4 +14,7 @@ data class Candidate(
     val undo: Boolean = false,
     /** 上屏后的联想词，不含通讯录详情和邮箱等补全。 */
     val followUp: Boolean = false,
+    val priority: Int? = null,
+    /** 通讯录姓名上屏后提供的电话或邮箱。 */
+    val contactDetail: Boolean = false,
 )

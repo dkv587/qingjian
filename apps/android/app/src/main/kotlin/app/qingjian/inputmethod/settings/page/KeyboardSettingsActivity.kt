@@ -1,7 +1,12 @@
 package app.qingjian.inputmethod.settings.page
 
 import android.content.Intent
+import app.qingjian.inputmethod.service.input.AppLanguage
 import android.view.View
+import android.text.InputType
+import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
+import app.qingjian.inputmethod.settings.widget.Sheet
+import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.keyboard.HapticStrength
 import app.qingjian.inputmethod.keyboard.hand.HandMode
@@ -59,6 +64,18 @@ class KeyboardSettingsActivity : PageActivity() {
                     prefs.edit().putBoolean(Settings.KEY_POPUP, it).apply()
                 },
                 arrangementPicker(settings),
+                ui.action(R.string.quick_marks, settings.quickMarks) {
+                    Sheet.text(this, ui, getString(R.string.quick_marks), getString(R.string.quick_marks_note),
+                        settings.quickMarks, KeyboardLayout.DEFAULT_MARKS, InputType.TYPE_CLASS_TEXT) { raw ->
+                        val marks = KeyboardLayout.normalizeMarks(raw)
+                        if (marks == null) {
+                            Notice.show(this, ui, getString(R.string.quick_marks_invalid), Notice.Kind.FAIL)
+                        } else {
+                            prefs.edit().putString(Settings.KEY_QUICK_MARKS, marks).apply()
+                            rebuild()
+                        }
+                    }
+                },
             ),
             ui.group(
                 R.string.section_gestures,
@@ -71,6 +88,9 @@ class KeyboardSettingsActivity : PageActivity() {
                 ui.toggle(R.string.long_press_upper_title, R.string.long_press_upper_note, settings.longPressUpper) {
                     prefs.edit().putBoolean(Settings.KEY_LONG_PRESS_UPPER, it).apply()
                 },
+                ui.toggle(R.string.drag_delete_title, R.string.drag_delete_note, settings.dragDelete) {
+                    prefs.edit().putBoolean(Settings.KEY_DRAG_DELETE, it).apply()
+                },
                 ui.toggle(R.string.flick_clear_title, R.string.flick_clear_note, settings.flickClear) {
                     prefs.edit().putBoolean(Settings.KEY_FLICK_CLEAR, it).apply()
                 },
@@ -79,6 +99,9 @@ class KeyboardSettingsActivity : PageActivity() {
                 },
                 ui.toggle(R.string.voice_hold_space_title, R.string.voice_hold_space_note, settings.voiceHoldSpace) {
                     prefs.edit().putBoolean(Settings.KEY_VOICE_HOLD_SPACE, it).apply()
+                },
+                ui.toggle(R.string.app_language_title, R.string.app_language_note, prefs.getBoolean(Settings.KEY_APP_LANGUAGE, false)) {
+                    AppLanguage.setEnabled(this, it)
                 },
                 ui.toggle(R.string.keep_chinese_title, R.string.keep_chinese_note, settings.keepChinese) {
                     prefs.edit().putBoolean(Settings.KEY_KEEP_CHINESE, it).apply()

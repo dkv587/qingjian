@@ -44,6 +44,7 @@ class CandidateBarView(
 
         /** 长按气泡里选了「删除」：删第 [index] 个候选（用户词、学习记录）。 */
         fun onForget(index: Int)
+        fun onPriority(index: Int, value: Int)
 
         /** 工具栏中间那排点了一个工具；调高度在这里自己处理，不会传出去。 */
         fun onToolbar(tool: ToolbarTool)
@@ -59,6 +60,9 @@ class CandidateBarView(
 
         /** 点了候选右端的 ⌄：展开全部候选（[CandidateGrid]）。 */
         fun onExpand()
+
+        /** 点上屏联想右端的 ×，与九键「重输」共用收起联想的操作。 */
+        fun clearComposition()
     }
 
     private val density = resources.displayMetrics.density
@@ -78,20 +82,20 @@ class CandidateBarView(
             onToolbarStateChanged?.invoke()
         }
 
-    private val popup = ChoicePopup(this, palette)
+    private val popup = CandidateMenu(this, palette)
 
     private val divider = Paint().apply {
         color = palette.faint
         strokeWidth = maxOf(1f, density * 0.7f)
     }
 
-    /** 候选右端 ⌄ 那一格的宽；候选滚到它底下为止。 */
-    private val expandSlot = 46f * density
-    private val expandFill = Paint()
-    private val expandIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
+    /** 候选右端操作按钮的宽度；候选滚到它底下为止。 */
+    private val actionSlot = 46f * density
+    private val actionFill = Paint()
+    private val actionIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.text }
 
     private val undoShown: Boolean get() = strip.candidates.singleOrNull()?.undo == true
-    private val expandable: Boolean get() = !undoShown && !sideSuggestions && strip.candidates.isNotEmpty()
+    private val action get() = strip.candidates.stripAction(strip.hasPreedit, sideSuggestions)
 
     internal var divided = false
         set(value) {
@@ -108,7 +112,19 @@ class CandidateBarView(
 
     /** 工具栏位置上的一句提示与点它要做的事；null 是没有提示。几秒后、出候选或点过就收起。 */
     private var notice: Pair<String, () -> Unit>? = null
+    private var deleteAt: Int? = null
+
+    internal fun showDeleteUndo(cursor: Int, restore: () -> Unit) {
+        showNotice(context.getString(R.string.undo_drag_delete), restore)
+        deleteAt = cursor
+    }
+
+    internal fun expireDelete(cursor: Int = -1) {
+        if (deleteAt != null && deleteAt != cursor) dismissNotice()
+    }
+
     private val clearNotice = Runnable {
+        deleteAt = null
         notice = null
         invalidate()
         onToolbarStateChanged?.invoke()
@@ -140,8 +156,8 @@ class CandidateBarView(
             invalidate()
         }
 
-    /** 候选能用的宽度：有 ⌄ 时让出那一格。 */
-    private val stripWidth: Int get() = if (expandable) width - expandSlot.toInt() else width
+    /** 候选能用的宽度：给右端按钮留出一格。 */
+    private val stripWidth: Int get() = if (action != StripAction.NONE) width - actionSlot.toInt() else width
 
     /** 气泡对着的候选下标；气泡开着时高亮跟到它上面。 */
     private var popupIndex = -1
@@ -150,8 +166,8 @@ class CandidateBarView(
     /** 气泡里「删除」那一项的下标；这个候选删不了时为 -1。 */
     private var forgetItem = -1
 
-    /** 气泡里只有「删除」（候选没有译文）。 */
-    private var forgetOnly = false
+    private var actionStart = -1
+    private var priority: Int? = null
 
     private val scroller = OverScroller(context)
 
@@ -219,6 +235,7 @@ class CandidateBarView(
 
     /** 在工具栏的位置放一句提示 [message]，点它执行 [action]（打开对应的设置页）。 */
     fun showNotice(message: String, action: () -> Unit) {
+        deleteAt = null
         notice = message to action
         removeCallbacks(clearNotice)
         postDelayed(clearNotice, NOTICE_MS)
@@ -276,6 +293,7 @@ class CandidateBarView(
 
     override fun onDraw(canvas: Canvas) = when {
         resizing -> resizeHandle.draw(canvas, width)
+        deleteAt != null && notice != null -> toolbar.draw(canvas, width, undo = true, label = notice!!.first)
         undoShown -> toolbar.draw(canvas, width, undo = true)
         (strip.isEmpty || sideSuggestions) && notice != null -> toolbar.drawNotice(canvas, width, notice!!.first)
         strip.isEmpty || sideSuggestions -> toolbar.draw(canvas, width, showTools = !toolsReplaced)
@@ -284,7 +302,7 @@ class CandidateBarView(
 
     private fun drawCandidates(canvas: Canvas) {
         if (sideOnly) strip.drawPreedit(canvas, stripWidth) else strip.draw(canvas, scrollX, stripWidth)
-        if (expandable) drawExpand(canvas)
+        if (action != StripAction.NONE) drawAction(canvas)
         if (!strip.onBoard) {
             canvas.drawRect(scrollX.toFloat(), height - divider.strokeWidth, scrollX + width.toFloat(), height.toFloat(), divider)
         }
@@ -309,16 +327,17 @@ class CandidateBarView(
         }
     }
 
-    /** 钉在右端的 ⌄，与底板连成一片时对齐候选格，不画分隔线。 */
-    private fun drawExpand(canvas: Canvas) {
+    /** 钉在右端的展开或关闭按钮，与底板连成一片时对齐候选格，不画分隔线。 */
+    private fun drawAction(canvas: Canvas) {
         val left = scrollX + stripWidth.toFloat()
-        expandFill.color = strip.background
-        canvas.drawRect(left, 0f, scrollX + width.toFloat(), height.toFloat(), expandFill)
-        val cy = if (sideOnly) barHeight / 2 else strip.expandCenter
+        actionFill.color = strip.background
+        canvas.drawRect(left, 0f, scrollX + width.toFloat(), height.toFloat(), actionFill)
+        val cy = if (sideOnly) barHeight / 2 else strip.actionCenter
         if (!strip.onBoard) {
             canvas.drawRect(left, cy - 12 * density, left + divider.strokeWidth, cy + 12 * density, divider)
         }
-        PanelIcons.draw(canvas, PanelIcons.Icon.EXPAND, left + expandSlot / 2, cy, 24 * density, expandIcon)
+        val icon = if (action == StripAction.DISMISS) PanelIcons.Icon.CLOSE else PanelIcons.Icon.EXPAND
+        PanelIcons.draw(canvas, icon, left + actionSlot / 2, cy, 24 * density, actionIcon)
     }
 
     /**
@@ -340,16 +359,24 @@ class CandidateBarView(
     }
 
     private fun tap(x: Float, y: Float) {
-        if (undoShown) {
+        if (undoShown || deleteAt != null) {
             when {
-                toolbar.onUndo(x, y) -> listener.onSelect(0)
+                toolbar.onUndo(x, y) -> if (deleteAt == null) listener.onSelect(0) else {
+                    val restore = notice?.second
+                    dismissNotice()
+                    restore?.invoke()
+                }
                 toolbar.onLogo(x) -> listener.openFunctions()
                 toolbar.onHide(x, width) -> listener.hideKeyboard()
             }
             return
         }
-        if (expandable && x >= stripWidth) {
-            listener.onExpand()
+        if (x >= stripWidth) {
+            when (action) {
+                StripAction.DISMISS -> listener.clearComposition()
+                StripAction.EXPAND -> listener.onExpand()
+                StripAction.NONE -> Unit
+            }
             return
         }
         // 拼音行钉在视口上，不随候选滚动，按视图坐标查
@@ -378,10 +405,7 @@ class CandidateBarView(
         }
     }
 
-    /**
-     * 长按候选：弹出它的译词，第一条对着手指；删得掉的候选（用户词、学过的词）末尾再跟一项「删除」，
-     * 对应桌面端修饰键 + 数字。没有译文也删不了的候选不弹。
-     */
+    /** 长按后向下滑入译词或排序操作，直接松开不改变排序。 */
     private fun openTranslations(event: MotionEvent) {
         if (sideOnly || event.x >= stripWidth) return
         openChoices(strip.indexAt(event.x + scrollX), event.rawX)
@@ -390,33 +414,45 @@ class CandidateBarView(
     internal fun openChoices(index: Int, screenX: Float) {
         val candidate = strip.candidates.getOrNull(index) ?: return
         val senses = candidate.senses
-        if (senses.isEmpty() && !candidate.forgettable) return
+        if (senses.isEmpty() && !candidate.forgettable && candidate.priority == null) return
         popupIndex = index
         repaint()
         Haptics.hold(context)
         val items = senses.map { sense ->
             ChoicePopup.Item(sense.text, listOfNotNull(sense.pos, sense.reading).joinToString(" "), sense.fresh)
-        } + if (candidate.forgettable) listOf(ChoicePopup.Item(context.getString(R.string.candidate_forget), context.getString(R.string.candidate_forget_note))) else emptyList()
-        forgetItem = if (candidate.forgettable) senses.size else -1
-        forgetOnly = senses.isEmpty()
-        // 只有「删除」时不预选，得滑上去才算，免得长按一松手就删了
-        popup.show(items, initial = if (senses.isEmpty()) -1 else 0, fingerScreenX = screenX, bottom = 0f)
+        }.toMutableList()
+        priority = candidate.priority
+        actionStart = items.size
+        if (priority != null) {
+            val pin = if (priority == 1) R.string.unpin_word else R.string.pin_word
+            val lower = if (priority == -1) R.string.restore_word else R.string.lower_word
+            items.add(ChoicePopup.Item(context.getString(pin)))
+            items.add(ChoicePopup.Item(context.getString(lower)))
+        }
+        forgetItem = if (candidate.forgettable) items.size else -1
+        if (candidate.forgettable) {
+            val note = if (priority == null) context.getString(R.string.candidate_forget_note) else ""
+            items.add(ChoicePopup.Item(context.getString(if (priority == null) R.string.candidate_forget else R.string.menu_forget), note))
+        }
+        popup.show(items, actionStart, screenX)
     }
 
-    /** 气泡开着：横向移动只用来选项，抬手上屏；往下滑进键盘算取消。 */
     internal val choicesOpen get() = popup.showing
 
-    internal fun onPopupTouch(event: MotionEvent, localY: Float = event.y): Boolean {
+    internal fun onPopupTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE ->
-                // 只有「删除」时手指得往上滑进气泡才算选中
-                popup.track(event.rawX, cancelled = localY > height + 24 * density || (forgetOnly && localY > 0))
+            MotionEvent.ACTION_MOVE -> popup.track(event.rawX, event.rawY)
 
             MotionEvent.ACTION_UP -> {
                 val index = popupIndex
                 val forget = forgetItem
                 closePopup()?.let { item ->
-                    if (item == forget) listener.onForget(index) else listener.onSelectTranslation(index, item)
+                    when {
+                        item == forget -> listener.onForget(index)
+                        item < actionStart -> listener.onSelectTranslation(index, item)
+                        item == actionStart -> listener.onPriority(index, if (priority == 1) 0 else 1)
+                        else -> listener.onPriority(index, if (priority == -1) 0 else -1)
+                    }
                 }
             }
 

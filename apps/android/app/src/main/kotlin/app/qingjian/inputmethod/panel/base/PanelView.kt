@@ -109,6 +109,9 @@ abstract class PanelView(
         }
     })
 
+    /** 相邻标签的连续轻点要分别处理，避免系统把第二次点击交给空的双击回调。 */
+    protected fun disableDoubleTap() = gestures.setOnDoubleTapListener(null)
+
     /** 有没有表头；没有的（符号面板）左上角不当返回键。 */
     protected open val hasHeader = true
 

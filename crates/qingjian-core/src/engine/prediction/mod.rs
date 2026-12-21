@@ -14,6 +14,7 @@ mod policy;
 mod predictor;
 mod question;
 mod reading;
+mod repair;
 mod request;
 mod response;
 mod script;
@@ -515,6 +516,15 @@ impl Engine {
     /// 总字数不超限，issue #604），以整句读音为键走 `finish_buffer` 学成用户词，
     /// 记进这次上屏的 `phrase`，退格撤销时一并退回；对不齐就只记 n-gram。
     pub fn accept_prediction(&mut self, text: &str) -> String {
+        self.accept_sentence(text, InputSource::CloudSentence, None)
+    }
+
+    fn accept_sentence(
+        &mut self,
+        text: &str,
+        source: InputSource,
+        aligned: Option<Vec<String>>,
+    ) -> String {
         self.chain.clear_code_words();
         // 壳送回来的是繁体那份：先换回简体，下面的学习、日志、n-gram 一律看简体
         let traditional_text = text.to_owned();
@@ -524,8 +534,8 @@ impl Engine {
         self.apply_retraction(&input, "", text);
         self.recording.clear();
         let keys = self.composition.scope().to_owned();
-        let log_id = self.log_commit(&keys, text, InputSource::CloudSentence);
-        self.meter_commit(text, InputSource::CloudSentence, false);
+        let log_id = self.log_commit(&keys, text, source);
+        self.meter_commit(text, source, false);
         self.translate_for_encounter(text);
         self.composition.drain_scope();
         self.punctuation.note_committed(text);
@@ -537,7 +547,7 @@ impl Engine {
                 let count = clauses.len();
                 // 回灌要整句读音当学习键：云端补全只敲了开头，敲的拼音对不齐整句，
                 // 读音只能逐词反查词库（见 [`Self::sentence_readings`]）；多句不合成
-                let readings = if !buffer_left && count == 1 {
+                let readings = if aligned.is_none() && !buffer_left && count == 1 {
                     self.sentence_readings(&clauses[0])
                 } else {
                     None
@@ -576,6 +586,9 @@ impl Engine {
                 tracing::debug!(clauses = count, "整句补全已记入个人 n-gram");
             }
             None => self.chain.reset(),
+        }
+        if let Some(sounds) = aligned {
+            phrase = self.remember_phrase(text.to_owned(), sounds);
         }
         let commit = LastCommit {
             text: text.to_owned(),

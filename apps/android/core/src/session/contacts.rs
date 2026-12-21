@@ -31,7 +31,10 @@ impl Session {
             return;
         }
         for detail in details {
-            frame.candidates.push(FrameCandidate::plain(&detail));
+            frame.candidates.push(FrameCandidate {
+                contact_detail: true,
+                ..FrameCandidate::plain(&detail)
+            });
             self.completions.push((0, detail));
         }
         self.after_contact = Some(name.to_owned());

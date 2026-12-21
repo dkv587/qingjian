@@ -35,6 +35,18 @@ impl Engine {
         {
             return None;
         }
+        self.remember_phrase(text, syllables)
+    }
+
+    pub(in crate::engine) fn remember_phrase(
+        &mut self,
+        text: String,
+        syllables: Vec<String>,
+    ) -> Option<BufferPhrase> {
+        if self.learner.muted() {
+            return None;
+        }
+        let key = syllables.concat();
         let candidate = Candidate {
             text,
             kind: CandidateKind::Chinese,

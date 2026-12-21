@@ -21,6 +21,7 @@ data class Frame(
     val fullyPinned: Boolean = false,
     /** 拼音前面选好、还可撤回的词占几个 Unicode 码点。定音只选了读音，不算选词。 */
     val heldCodePoints: Int = 0,
+    val retryKeys: String = "",
 ) {
     val heldText: String
         get() = preedit.substring(0, preedit.offsetByCodePoints(0, heldCodePoints))
@@ -46,7 +47,9 @@ data class Frame(
                     cloud = item.optBoolean("cloud"),
                     contact = item.optBoolean("contact"),
                     undo = item.optBoolean("undo"),
+                    priority = if (item.has("priority")) item.getInt("priority") else null,
                     followUp = item.optBoolean("follow_up"),
+                    contactDetail = item.optBoolean("contact_detail"),
                 )
             }
             val choices = root.getJSONArray("pinyin_choices")
@@ -58,6 +61,7 @@ data class Frame(
                 List(choices.length(), choices::getString), candidates, root.optBoolean("expression"),
                 root.optBoolean("single_chars"),
                 pinned != null && pinned.optInt(0) < end && pinned.optInt(1) == end && root.optInt("preedit_cursor") == end,
+                retryKeys = root.optString("retry_keys"),
                 heldCodePoints = (pinned?.optInt(0) ?: 0).coerceIn(0, end),
             )
         }

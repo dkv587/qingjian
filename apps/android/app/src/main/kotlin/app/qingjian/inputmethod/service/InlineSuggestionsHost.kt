@@ -88,7 +88,7 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
 
     // 系统填充服务有建议时让出中间位置，保留未使用的快捷粘贴直到过期。
     private fun refreshRow() {
-        val chip = local as? PasteChip
+        val chip = local?.takeIf { it is PasteChip || it is DeliveryChip }
         val showChip = chip != null && (0 until row.childCount).none {
             val child = row.getChildAt(it)
             child !== chip && child.visibility == VISIBLE
@@ -97,6 +97,15 @@ class InlineSuggestionsHost(context: Context, private val palette: Palette) : Ho
         isFillViewport = showChip
         row.gravity = if (showChip) Gravity.CENTER else Gravity.CENTER_VERTICAL
         onChanged?.invoke()
+    }
+
+    fun showDelivery(phoneOnly: Boolean, paste: (Int) -> Unit, dismiss: () -> Unit) {
+        clearSuggestion()
+        local = DeliveryChip(context, palette, phoneOnly, paste, dismiss).also {
+            row.addView(it, 0, itemParams().apply { marginEnd = 0 })
+        }
+        scrollTo(0, 0)
+        refreshRow()
     }
 
     fun showPaste(kind: PasteKind, action: () -> Unit, dismiss: () -> Unit) {

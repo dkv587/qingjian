@@ -9,6 +9,8 @@ mod follow_up;
 mod keys;
 mod options;
 mod prediction;
+mod priority;
+mod repair;
 mod scheme;
 mod swipe;
 mod voice;
@@ -27,9 +29,12 @@ use dictionaries::Mounted;
 /// 软键盘的操作翻成 Engine 调用；每个操作返回操作之后的一帧。
 pub struct Session {
     engine: Engine,
+    repair: Option<repair::Repair>,
 
     /// 上一帧的候选，各个按下标选的操作从这里取。
     candidates: CandidateList,
+
+    priorities: qingjian_core::candidate::Preferences,
 
     preedit: String,
 
@@ -116,8 +121,10 @@ impl Session {
         Self {
             code_table,
             data_dir,
+            priorities: Self::load_priorities(&user_dir),
             user_dir,
             engine,
+            repair: None,
             candidates: CandidateList::default(),
             preedit: String::new(),
             preedit_cursor: 0,
@@ -148,6 +155,7 @@ impl Session {
 
     /// 输入框换了或键盘收起：丢掉组句、断开上文、学习数据落盘。
     pub fn reset(&mut self) {
+        self.cancel_repair();
         self.engine.clear();
         self.engine.break_chain();
         self.engine.note_displayed(std::iter::empty());
@@ -169,6 +177,7 @@ impl Session {
     }
 
     fn refresh(&mut self, commit: String) -> Frame {
+        self.cancel_repair();
         self.pinyin_choices.clear();
         self.preedit_pinned = (0, 0);
         self.completions.clear();
@@ -188,6 +197,7 @@ impl Session {
             return Frame {
                 commit,
                 replace: 0,
+                retry_keys: String::new(),
                 preedit: self.preedit.clone(),
                 preedit_cursor: self.preedit_cursor,
                 preedit_pinned: (0, 0),
@@ -205,6 +215,11 @@ impl Session {
         } else {
             match self.engine.query() {
                 Ok(mut query) => {
+                    self.priorities.order(
+                        &self.engine,
+                        &mut query.candidates.items,
+                        Frame::MAX_CANDIDATES,
+                    );
                     query.candidates.items.truncate(Frame::MAX_CANDIDATES);
                     self.engine.annotate(&mut query.candidates);
                     self.preedit = query.marked_text();
@@ -232,9 +247,11 @@ impl Session {
 
     /// 按现在的拼音与候选出一帧（不重查）。
     fn frame(&self, commit: String) -> Frame {
+        let priority = self.priorities.for_input(&self.engine);
         Frame {
             commit,
             replace: 0,
+            retry_keys: String::new(),
             preedit: self.preedit.clone(),
             preedit_cursor: self.preedit_cursor,
             preedit_pinned: self.preedit_pinned,
@@ -254,6 +271,7 @@ impl Session {
                         Vec::new()
                     };
                     FrameCandidate::from(candidate)
+                        .with_priority(priority(candidate))
                         .with_contact(self.engine.is_contact(&candidate.text))
                         .with_diff(diff)
                 })

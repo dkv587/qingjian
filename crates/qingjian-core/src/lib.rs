@@ -14,6 +14,7 @@ pub mod composition;
 pub mod contacts;
 pub mod correction;
 pub mod custom_phrase;
+mod delivery;
 pub mod email;
 pub mod emoji;
 pub mod engine;
