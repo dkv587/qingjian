@@ -23,6 +23,39 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_setPriority<'lo
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_verifyNineContext<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    before: JString<'local>,
+) {
+    let before = env
+        .get_string(&before)
+        .map(String::from)
+        .unwrap_or_default();
+    super::with_session(handle, |s| s.verify_nine_context(&before));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_retryDeletedWord<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    word: JString<'local>,
+    keys: JString<'local>,
+    erased: jint,
+) {
+    let (Ok(word), Ok(keys), Ok(erased)) = (
+        env.get_string(&word).map(String::from),
+        env.get_string(&keys).map(String::from),
+        usize::try_from(erased),
+    ) else {
+        return;
+    };
+    super::with_session(handle, |s| s.retry_deleted_word(&word, &keys, erased));
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_retryKeys<'local>(
     mut env: JNIEnv<'local>,
     _this: JObject<'local>,
@@ -69,6 +102,26 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_select<'local>(
         return std::ptr::null_mut();
     };
     frame(env, handle, |session| session.select(index))
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_selectEnglish<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    handle: jlong,
+    index: jint,
+    before: JString<'local>,
+) -> jstring {
+    let Ok(index) = usize::try_from(index) else {
+        return std::ptr::null_mut();
+    };
+    let before = env
+        .get_string(&before)
+        .map(String::from)
+        .unwrap_or_default();
+    frame(env, handle, |session| {
+        session.select_english(index, &before)
+    })
 }
 
 #[unsafe(no_mangle)]

@@ -11,9 +11,14 @@ import app.qingjian.inputmethod.settings.PrivacyMode
 import app.qingjian.inputmethod.settings.widget.Notice
 import app.qingjian.inputmethod.settings.widget.Sheet
 import app.qingjian.inputmethod.settings.backup.BackupArchive
-import app.qingjian.inputmethod.settings.backup.BackupSettings
+import app.qingjian.inputmethod.settings.backup.BackupPart
+import app.qingjian.inputmethod.settings.backup.RestoreCache
+import app.qingjian.inputmethod.settings.backup.RestoreJournal
+import app.qingjian.inputmethod.settings.backup.RestorePlan
+import app.qingjian.inputmethod.core.Native
+import app.qingjian.inputmethod.voice.DictationCorrection
+import app.qingjian.inputmethod.voice.VoiceConfig
 import java.io.File
-import java.nio.file.Files
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -38,10 +43,11 @@ class AdvancedActivity : PageActivity() {
         ui.group(
             null,
             ui.button(R.string.personal_backup, R.string.personal_backup_note,
-                busy = getString(R.string.personal_busy).takeIf { transferring }) {
+                busy = getString(R.string.personal_busy).takeIf { writingBackup }) {
                 if (!transferring) pickTarget(BACKUP)
             },
-            ui.button(R.string.personal_restore, R.string.personal_restore_note) {
+            ui.button(R.string.personal_restore, R.string.personal_restore_note,
+                busy = getString(R.string.personal_busy).takeIf { transferring && !writingBackup && pending == null }) {
                 if (!transferring) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"), RESTORE)
             },
@@ -80,10 +86,7 @@ class AdvancedActivity : PageActivity() {
         val target = data?.data
         if (resultCode != RESULT_OK || target == null) return
         if (requestCode == BACKUP || requestCode == RESTORE) {
-            if (requestCode == RESTORE) {
-                Sheet.confirm(this, ui, getString(R.string.personal_restore), getString(R.string.personal_warning),
-                    getString(R.string.personal_replace)) { transfer(target, true) }
-            } else transfer(target, false)
+            transfer(target, requestCode == RESTORE)
             return
         }
         if (requestCode == PACK_LOGS) {
@@ -110,57 +113,117 @@ class AdvancedActivity : PageActivity() {
     }
 
     private var transferring = false
+    private var writingBackup = false
+    private var pending: File? = null
 
     private fun transfer(uri: Uri, restore: Boolean) {
         if (transferring) return
+        if (RestoreJournal.pending(this)) {
+            Notice.show(this, ui, getString(R.string.restore_interrupted), Notice.Kind.FAIL)
+            return
+        }
         transferring = true
+        writingBackup = !restore
         rebuild()
         if (!restore) Engine.flushAll()
         val user = Engine.userDir(this)
         val settings = prefs.all
+        val voice = VoiceConfig.prefs(this).all
         thread(name = "qingjian-backup") {
             var stage: File? = null
             val result = runCatching {
                 if (restore) {
-                    val dir = Files.createTempDirectory(cacheDir.toPath(), "restore-").toFile()
+                    val dir = RestoreCache.create(cacheDir)
                     stage = dir
-                    val values = requireNotNull(contentResolver.openInputStream(uri)).use { BackupArchive.read(it, dir) }
+                    val plan = requireNotNull(contentResolver.openInputStream(uri)).use { BackupArchive.read(it, dir) }
                     validateTables(dir)
-                    values
+                    (plan.voice[DictationCorrection.LEVEL] as? Int)?.let { require(it in 1..3) }
+                    (plan.voice[DictationCorrection.WORDS] as? String)?.takeIf { it.isNotBlank() }?.let {
+                        require(Native.validDictationVocabulary(it))
+                    }
+                    plan
                 } else {
-                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { BackupArchive.write(it, user, settings) }
+                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use {
+                        BackupArchive.write(it, user, settings, voice)
+                    }
                     null
                 }
             }
             runOnUiThread {
-                val success = result.mapCatching { values ->
-                    if (values != null && !isDestroyed && !isFinishing) {
-                        val previous = prefs.all
-                        Engine.restorePersonal {
-                            BackupArchive.replace(user, requireNotNull(stage)) {
-                                try {
-                                    BackupSettings.apply(prefs, values)
-                                } catch (failure: Exception) {
-                                    BackupSettings.apply(prefs, previous)
-                                    throw failure
-                                }
-                            }
-                        }
+                pending = stage
+                if (isDestroyed || isFinishing) return@runOnUiThread finishTransfer()
+                val plan = result.getOrNull()
+                when {
+                    plan != null && plan.parts.isEmpty() -> finishTransfer(R.string.restore_empty, false)
+                    plan != null -> {
+                        rebuild()
+                        preview(plan)
                     }
-                }.isSuccess
-                stage?.let { thread(name = "qingjian-backup-clean") { it.deleteRecursively() } }
-                if (isDestroyed || isFinishing) return@runOnUiThread
-                transferring = false
-                rebuild()
-                val message = when {
-                    !success && restore -> R.string.personal_invalid
-                    !success -> R.string.export_failed
-                    restore -> R.string.personal_restored
-                    else -> R.string.personal_saved
+                    restore -> finishTransfer(R.string.personal_invalid, false)
+                    !result.isSuccess -> finishTransfer(R.string.export_failed, false)
+                    else -> finishTransfer(R.string.personal_saved)
                 }
-                Notice.show(this, ui, getString(message), if (success) Notice.Kind.OK else Notice.Kind.FAIL)
             }
         }
+    }
+
+    private fun itemCount(count: Int) = resources.getQuantityString(R.plurals.restore_items, count, count)
+
+    private fun preview(plan: RestorePlan) {
+        val parts = plan.parts
+        val labels = parts.map { part ->
+            val detail = when (part) {
+                BackupPart.KEYBOARD -> itemCount(plan.keyboard.size)
+                BackupPart.VOICE -> itemCount(plan.voice.size)
+                else -> android.text.format.Formatter.formatShortFileSize(this, plan.bytes(part))
+            }
+            getString(part.title) + "  ·  " + detail
+        }
+        Sheet.checks(
+            this, ui, getString(R.string.restore_preview), getString(R.string.restore_preview_note), labels,
+            BooleanArray(parts.size) { true }, doneLabel = getString(R.string.restore_next), needOne = true,
+            onCancel = { finishTransfer() },
+        ) { checked ->
+            val chosen = parts.filterIndexed { index, _ -> checked[index] }.toSet()
+            val names = chosen.joinToString(getString(R.string.restore_separator)) { getString(it.title) }
+            Sheet.confirm(
+                this, ui, getString(R.string.personal_restore), getString(R.string.personal_warning, names),
+                getString(R.string.personal_replace), onCancel = { finishTransfer() },
+            ) {
+                val dir = pending ?: return@confirm
+                Engine.afterLoading {
+                    if (pending !== dir || isDestroyed || isFinishing) return@afterLoading
+                    val success = runCatching {
+                        Engine.restorePersonal {
+                            plan.restore(Engine.userDir(this), dir, chosen, RestoreJournal.forApp(this))
+                        }
+                    }.isSuccess
+                    val message = when {
+                        success -> R.string.personal_restored
+                        RestoreJournal.pending(this) -> R.string.restore_interrupted
+                        else -> R.string.personal_invalid
+                    }
+                    finishTransfer(message, success, committed = success)
+                }
+            }
+        }
+    }
+
+    private fun finishTransfer(message: Int? = null, success: Boolean = true, committed: Boolean = false) {
+        pending?.let { dir ->
+            thread(name = "qingjian-backup-clean") { RestoreCache.release(dir, committed) }
+        }
+        pending = null
+        transferring = false
+        writingBackup = false
+        if (isDestroyed || isFinishing) return
+        rebuild()
+        if (message != null) Notice.show(this, ui, getString(message), if (success) Notice.Kind.OK else Notice.Kind.FAIL)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (pending != null) finishTransfer()
     }
 
     private fun validateTables(dir: File) {
@@ -178,7 +241,7 @@ class AdvancedActivity : PageActivity() {
             val entries = org.json.JSONObject(priorities.readText())
             entries.keys().forEach { key ->
                 val words = entries.getJSONObject(key)
-                words.keys().forEach { require(words.get(it) in listOf(-1, 1)) }
+                words.keys().forEach { require(BackupArchive.validPriority(key, words.get(it))) }
             }
         }
     }

@@ -4,7 +4,7 @@ order: 3
 description: "Qingjian for Android (preview): enabling it, keyboard types, candidates and glosses, dates and calculations, voice input, swipe typing and the floating keyboard."
 ---
 
-Qingjian for Android is a preview with fewer features than the desktop versions, and it has no local sentence model yet, so its first choice for long sentences is weaker. It ships as an arm64 APK for Android 8.0 and later: download `qingjian-<version>-android-arm64.apk` from [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) and open it on the phone to install; when the system asks, allow your browser or file manager to install unknown apps. For a new version, download the new APK and install it over the old one; your typing habits and settings are kept. To build it yourself, follow the instructions in the `apps/android` folder of the source repository.
+Qingjian for Android includes a lightweight on-device sentence model. It ships as an arm64 APK for Android 8.0 and later: download `qingjian-<version>-android-arm64.apk` from [GitHub Releases](https://github.com/qingjian-team/qingjian/releases/latest) and open it on the phone to install; when the system asks, allow your browser or file manager to install unknown apps. For a new version, download the new APK and install it over the old one; your typing habits and settings are kept. To build it yourself, follow the instructions in the `apps/android` folder of the source repository.
 Pinyin conversion, dictionaries, learning and statistics all happen on the phone; only translation, gloss filling, cloud suggestions and cloud voice input go online, and they require a provider you enter yourself.
 
 The other two pages in this group: [Android: tools and AI](android-tools.md), [Android: vocabulary book and settings](android-settings.md).
@@ -20,6 +20,7 @@ The 试一试 (Try it) box on the home screen lets you try typing right away.
 - Tap the keyboard icon in the toolbar to choose an input method: pinyin 9-key, pinyin 26-key, double pinyin, Wubi (86 edition), Zhuyin (Dachen), English 26-key, Japanese romaji (beta).
 - Pressing the 中英 key switches between Chinese and another language, and the small text in the key's corner is the language it will switch to; long-press it to choose another language.
 - On the 9-key keypad, the column on the left lists the pinyin that share the keys while you type; tap one to fix that syllable. When you're not typing, it holds common punctuation, so the 9-key bottom row has no separate comma and period keys and the space bar is wider.
+- When typing a full sentence on the 9-key keypad, you can tap an alternative reading directly in the candidate bar. For example, in 帮我取一下快递 (pick up the parcel for me), the keyboard considers 取 and 快递 together even with 一下 between them. The last one or two words you entered also help rank the next word. For example, `48494` can suggest 回忆 (memories) after 童年 (childhood) and 会议 (meeting) after 参加 (attend). Clearing the field resets this context. This works offline without an extra model download.
 - Tap Shift once to capitalize only the next letter; tap it twice quickly to lock capitals, and once more to unlock. The Shift key is lit for a single capital, and lit with a small dot at its top right when locked.
 - 123 opens the number keyboard; 符 on the Chinese keyboard opens categorized symbols, and !?# on the English keyboard opens a page of common symbols.
 - Input fields for phone numbers, numbers, dates and times open the number keyboard directly; 返回 (Back) still switches to letters, and moving to another field brings back the keyboard you had.
@@ -30,6 +31,7 @@ The 试一试 (Try it) box on the home screen lets you try typing right away.
 - While typing pinyin, tap the pinyin row above the candidates to put the cursor there; the letters you type and delete go in at that spot, so you can add a missed letter or fix a wrong one. With the cursor in the middle, candidates cover only the pinyin before it; after you pick one, carry on with the rest. With the cursor at the start, Delete removes from the end. When double pinyin shows full pinyin in that row, the cursor stops between syllables (the boundary nearest your tap); when it shows the keys you typed, it stops between keys. On the 9-key keyboard it stops between keys, and the pinyin on both sides of the cursor keeps the reading it had before you moved it (tap after ni in `ni'hao` and it still reads ni and hao); the digits you type go in at the cursor. Hold the pinyin row and drag left or right to move the cursor one step at a time with your finger, with a light vibration at each step.
 - Hold the space bar and slide left or right to move the cursor; the farther you slide, the farther it moves, one character per step. It doesn't respond while you're typing pinyin: pick a word or press Enter first, or tap the pinyin row to move within the pinyin. Turn it off under 设置 → 键盘 → 手势 → 空格滑动移动光标 (Settings → Keyboard → Gestures → Slide space to move cursor); on by default.
 - The Enter key shows Send, Search, Go and so on depending on the input field.
+- **Keyboard → Gestures → Hold Send for a new line** is off by default. When enabled, tap Send to send as usual. Hold for about 0.4 seconds until the key shows Enter and release to insert a new line. Slide off to cancel. This only applies when the app requests Send and you are done composing. Some apps ignore new lines. Qingjian never retries a new line as a Send action.
 - English keyboard: the candidate bar offers English words, and you tap the one you want; space, digits, punctuation and Enter commit the letters as typed rather than a candidate, so verification codes, model numbers and similar letter strings can just be typed. You can tap Shift for capitals mid-word too.
 - The small initials and finals on double pinyin keys can be turned off with 键上显示声韵母 (Show initials and finals on keys) under 设置 → 输入 (Settings → Input), shown when double pinyin is chosen.
 - Microsoft double pinyin's `;` (ing) sits at the bottom left where Shift was: tap it for `;`, swipe up for Shift (swipe twice quickly to lock capitals; the `;` key lights up like Shift and gets a small dot when locked), and the second row has 9 keys as in full pinyin. Other schemes that use `;` (Sogou, Ziguang) still have an extra `;` key at the end of the second row.
@@ -40,7 +42,13 @@ The 试一试 (Try it) box on the home screen lets you try typing right away.
 
 ## Candidates and glosses
 
+- In the candidate bar, expanded panel and landscape grid, a small visual gap separates adjacent Chinese characters and Latin letters or digits. Choosing a suggestion such as 我的ID preserves its original spacing and capitalization. When space runs out, the expanded panel and landscape grid keep both ends of long model numbers or email addresses visible.
 - Each candidate has a gloss in your learning language below it, orange for new words; see [Glosses beside candidates](../learning/translation.md). The learning language can be English, Japanese, Spanish, Vietnamese, German, or none.
+- On the nine-key keypad, a supplementary dictionary word picked at least twice can compete with main dictionary words for the same full reading. For instance, choosing 还没 twice for `424634` helps it move ahead of 海内. At the start of a sentence, word frequency also helps rank complete words.
+- With learning enabled, repeatedly choosing the same complete word over a learned first suggestion in one input session reduces that suggestion’s priority for its reading. This skips single changes of mind, pinned or lowered candidates and private fields. Undoing a mistaken pick also restores the former suggestion’s priority.
+- On the nine-key keypad, hold 重输 to bring back the last complete selection. With learning on, picking another word of the same length for the same keys undoes just the mistaken pick. This also works if you immediately delete the end of the word and replace it with an equal-length alternative for the same digits. Cancelling or choosing the same word keeps the earlier count.
+- Hold a Chinese candidate in the bar or the expanded All or Single characters view. Slide onto Pin, Lower, Block or Forget and release. Release in place in the expanded view to cancel. Pinning and lowering apply to that input code. Blocking hides exact matches across codes and suggestions. Longer phrases, contacts and saved shortcuts stay available.
+
 - Long-press a candidate to pop up its glosses; slide your finger onto a gloss and release to commit it; slide out of the bubble to cancel.
 - Candidates that can be deleted (words you've created, words learned, English words) have an extra 删除 (Delete) at the end of the bubble: it deletes a word you created, or clears the learning records for that word. For a candidate with no gloss, the bubble only has 删除, and you need to slide up into the bubble to select it.
 - The ⌄ at the right end of the candidate bar expands all candidates; tap 单字 (Single) at the top to list only single characters, and tap 全部 (All) or collapse to see everything again.
@@ -64,13 +72,18 @@ The 试一试 (Try it) box on the home screen lets you try typing right away.
 
 First choose a recognition service under 设置 → 语音识别 (Settings → Speech recognition) in the Qingjian app. Speech input is off by default. Updating keeps your selection.
 
-- Choose **On device · Mandarin** for offline dictation, including in privacy mode. The model is bundled with the app. No key is required. Audio stays in memory and the recognizer never falls back to the cloud. Punctuation is manual.
+- Choose **On device · Mandarin** for offline dictation, including in privacy mode. The model is bundled with the app. No key is required. Audio stays in memory and the recognizer never falls back to the cloud. Formatting and proofreading run locally when dictation finishes.
+  - **Offline proofreading → Smart correction** works with all local speech packs. It starts off. No extra model is required.
+  - **Use personal words** is a separate opt-in. It protects up to 256 frequently used personal words. Standard and Enhanced levels can correct a single character with the same pronunciation and tone after cues such as 联系 or 打开. Ambiguous matches are skipped. Privacy mode, private text fields and turning off learning pause the personal word list.
+  - In **Try correction**, enter just the misheard word, such as 张凝. Tap **Check → Remember correction**, enter 张宁 and tap **Save correction**. Use 2–6 Chinese characters on each side, excluding numbers and time or currency units. Edit or remove the pair in **Custom vocabulary**. These explicit rules take priority at all levels. Dictation and ordinary edits never create rules automatically.
+  - When the app lets Qingjian verify the last insertion, a correction notice appears for about five seconds. It shows a short change such as 清减 → 青简 when space permits. Tap **Undo** to restore the original wording with numbers and punctuation preserved. Changing fields or moving the cursor invalidates the action.
 - Doubao streaming recognition requires a network connection and pauses in privacy mode. Enable it in the Volcano Engine console, create an API key and enter it here, choose the billing type you signed up for (hourly or concurrent), and tap 测试连接 (Test connection) to check.
 
 These settings are separate from the 云端大模型 (Cloud LLM) used for translation, and don't affect each other; the key is stored encrypted on the phone. Without a recognition service, tapping a voice entry point shows a line in place of the toolbar; tap it to open the 语音识别 (Speech recognition) page.
 
 - Three entry points: hold the space bar for a moment (设置 → 键盘 → 手势 → 长按空格说话 (Settings → Keyboard → Gestures → Hold space to talk), on by default), the microphone in the toolbar, and the voice key in the bottom bar on full-screen phones. The first time, the system asks whether to allow Qingjian to use the microphone.
-- As you speak, the recognized text appears in the input field (underlined, not final yet) and is finalized when you finish.
+- If the microphone permission prompt closes the keyboard, reopen it and tap the microphone or hold space again.
+- Once recording starts, the panel shows the speech service, elapsed time and volume. For offline dictation, start speaking as soon as the timer appears. The first words may take a moment to appear while the model loads. Streaming results appear underlined in the text field and the panel shows the most recent words. The panel omits this preview for private fields, direct input and keyboard editors. Sentence recognition inserts text when you finish.
 - Holding the space bar: release to finish; slide onto 撤回输入 (Withdraw) on the left and release to discard that part; slide onto the area on the right and release to finalize and immediately perform the field's action (Send in a chat box). Sliding left and right while holding the space bar still moves the cursor.
 - Tapping in: tap the microphone or keyboard icon below when you've finished to return to the keyboard; tap ⌄ to finish and close the keyboard; tap Withdraw to discard the dictation before changing fields. Switching fields stops the microphone but the app may keep intermediate text.
 - Only Doubao sends audio to Volcano Engine and incurs data and service charges. Recognized text counts toward your typing statistics like typed text, and is converted to Traditional Chinese when Traditional output is on.
@@ -104,7 +117,7 @@ Tap the Qingjian logo and choose **Floating keyboard** on the second toolbox pag
 
 ## Not yet supported
 
-Offline on-device speech recognition, custom themes.
+Custom themes.
 
 ## Autofill and verification codes
 

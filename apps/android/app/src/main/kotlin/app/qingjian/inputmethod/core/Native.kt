@@ -27,6 +27,11 @@ internal object Native {
 
     external fun destroy(handle: Long)
 
+    external fun manageHabits(handle: Long, dir: String, command: String): String?
+    external fun blockCandidate(handle: Long, index: Int): String?
+    external fun verifyNineContext(handle: Long, before: String)
+
+    external fun retryDeletedWord(handle: Long, word: String, keys: String, erased: Int)
     external fun retryKeys(handle: Long, keys: String): String?
     external fun push(handle: Long, codePoint: Int): String?
 
@@ -37,6 +42,8 @@ internal object Native {
 
     /** 只解码不进组句，回字母串（解不出是空串）。 */
     external fun decodeSwipe(handle: Long, input: String): String?
+
+    external fun selectEnglish(handle: Long, index: Int, before: String): String?
 
     external fun select(handle: Long, index: Int): String?
 
@@ -292,7 +299,11 @@ internal object Native {
     /** 「语音识别」页的测试连接，阻塞到有结果，只能在后台线程调；回 `{ok, message}`。 */
     external fun voiceTest(settings: String): String?
 
-    external fun correctDictation(text: String, level: Int, vocabulary: String, directory: String): String?
+    external fun correctDictation(text: String, level: Int, vocabulary: String, personal: String, directory: String): String?
+
+    external fun eligibleDictationWord(text: String): Boolean
+
+    external fun confirmDictationPair(words: String, heard: String, intended: String): String?
 
     external fun validDictationVocabulary(text: String): Boolean
 

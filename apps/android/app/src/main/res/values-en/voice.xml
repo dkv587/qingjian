@@ -20,7 +20,6 @@
     <string name="voice_processing">Transcribing…</string>
     <string name="voice_finish_now">Finish</string>
     <string name="voice_tap">Tap mic to finish</string>
-    <string name="voice_local_tap">Offline · Tap mic to finish</string>
     <string name="voice_preparing">Starting microphone…</string>
     <string name="voice_packs">Offline speech models</string>
     <string name="voice_light">Light · Built in</string>
@@ -58,4 +57,8 @@
     <string name="voice_pack_remove_failed">Could not remove model. Try again.</string>
     <string name="voice_pack_import_hint">Choose the original %1$s.tar.bz2 archive</string>
     <string name="voice_pack_space">Manage downloaded speech models</string>
+    <string name="voice_speaking">Listening</string>
+    <string name="voice_revert">Undo</string>
+    <string name="voice_change_done">Corrected</string>
+    <string name="voice_permission_ready">Microphone ready. Reopen the keyboard and tap the mic or hold space to start.</string>
 </resources>

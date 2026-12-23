@@ -6,6 +6,7 @@ mod contacts;
 mod dictionaries;
 mod display;
 mod follow_up;
+mod habits;
 mod keys;
 mod options;
 mod prediction;
@@ -64,8 +65,11 @@ pub struct Session {
     /// 功能面板「繁体」开着时用的字形（键盘设置里选）。
     traditional_variant: TraditionalVariant,
 
-    /// 挂着的附加词库，见 [`Self::sync_dictionaries`]。
-    dictionaries: Vec<Mounted>,
+    /// 附加词库各来源的文件状态与开关，未变化时跳过版本读取及索引加载。
+    dictionary_sources: Vec<(Mounted, bool)>,
+
+    /// 整句和纠错只读启用的随包副本，即使主引擎选中了同名下载或导入词库。
+    repair_dictionaries: Vec<PathBuf>,
 
     /// 挂着的学习语言释义表文件，变了就重挂；不翻译时为 `None`。
     glossary: Option<Mounted>,
@@ -133,7 +137,8 @@ impl Session {
             completions: Vec::new(),
             kana: None,
             traditional_variant: TraditionalVariant::Taiwan,
-            dictionaries: Vec::new(),
+            dictionary_sources: Vec::new(),
+            repair_dictionaries: Vec::new(),
             glossary: None,
             hide_glosses: false,
             surrounding: None,
@@ -215,6 +220,8 @@ impl Session {
         } else {
             match self.engine.query() {
                 Ok(mut query) => {
+                    self.priorities
+                        .filter(&self.engine, &mut query.candidates.items);
                     self.priorities.order(
                         &self.engine,
                         &mut query.candidates.items,
@@ -270,10 +277,12 @@ impl Session {
                     } else {
                         Vec::new()
                     };
-                    FrameCandidate::from(candidate)
+                    let mut item = FrameCandidate::from(candidate)
                         .with_priority(priority(candidate))
                         .with_contact(self.engine.is_contact(&candidate.text))
-                        .with_diff(diff)
+                        .with_diff(diff);
+                    item.forgettable &= !self.engine.is_private() && !item.contact;
+                    item
                 })
                 .collect(),
             expression: self.engine.expression_mode() || self.engine.unicode_entry(),

@@ -32,10 +32,10 @@ data class Frame(
         fun parse(json: String?): Frame {
             if (json == null) return EMPTY
             val root = JSONObject(json)
-            val candidates = root.getJSONArray("candidates").objects().map { item ->
+            val candidates = root.getJSONArray("candidates").mapObjects { item ->
                 Candidate(
                     text = item.getString("text"),
-                    senses = item.getJSONArray("senses").objects().map { sense ->
+                    senses = item.getJSONArray("senses").mapObjects { sense ->
                         Sense(
                             pos = sense.optStringOrNull("pos"),
                             text = sense.getString("text"),
@@ -66,7 +66,9 @@ data class Frame(
             )
         }
 
-        private fun JSONArray.objects(): List<JSONObject> = List(length(), ::getJSONObject)
+        // 每次按键都要解析一帧，直接生成最终列表，没有译文的候选共用空列表。
+        private inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> =
+            if (length() == 0) emptyList() else List(length()) { transform(getJSONObject(it)) }
 
         private fun JSONObject.optStringOrNull(name: String): String? =
             if (isNull(name)) null else getString(name)

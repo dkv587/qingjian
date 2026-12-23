@@ -26,14 +26,14 @@ internal class EnglishInput {
 
     private fun letters(before: String) = before.takeLastWhile { it in 'a'..'z' || it in 'A'..'Z' }
 
-    fun choose(connection: InputConnection, select: () -> Frame): Frame? {
+    fun choose(connection: InputConnection, select: (String) -> Frame): Frame? {
         connection.beginBatchEdit()
         try {
-            val before = connection.getTextBeforeCursor(word.length + 1, 0)?.toString() ?: return null
+            val before = connection.getTextBeforeCursor(word.length + 7, 0)?.toString() ?: return null
             if (!matches(before) || !connection.getSelectedText(0).isNullOrEmpty()) return null
             val typed = word
             reset()
-            val frame = select()
+            val frame = select(before.dropLast(typed.length))
             val replacement = frame.commit
             if (replacement.isNotEmpty() && replacement != typed) {
                 if (replacement.startsWith(typed)) {

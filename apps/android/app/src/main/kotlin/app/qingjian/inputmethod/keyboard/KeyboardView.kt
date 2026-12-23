@@ -77,6 +77,7 @@ class KeyboardView(
         fun onClearBefore()
         fun onReselect(): Boolean
         val canDragDelete: Boolean
+        val canHoldSend: Boolean
         fun previewDelete(steps: Int, start: Boolean)
         fun finishDelete(delete: Boolean)
     }
@@ -91,6 +92,7 @@ class KeyboardView(
 
     fun setComposing(active: Boolean) {
         if (painter.composing == active) return
+        if (active) cancelSendHold()
         painter.composing = active
         invalidate()
     }
@@ -106,6 +108,36 @@ class KeyboardView(
 
     private val timer = Handler(Looper.getMainLooper())
     private val deletion = DeleteDrag()
+    private val sendHold = SendHold()
+    private val showNewline = Runnable {
+        if (sendHold.pointer >= 0) {
+            painter.holdingSend = true
+            Haptics.hold(context)
+            invalidate()
+        }
+    }
+
+    internal fun cancelSendHold() {
+        if (sendHold.pointer < 0) return
+        timer.removeCallbacks(showNewline)
+        pressed.remove(sendHold.pointer)
+        sendHold.reset()
+        painter.holdingSend = false
+        invalidate()
+    }
+
+    private fun trackSend(event: MotionEvent) {
+        val id = sendHold.pointer
+        if (id < 0) return
+        val at = event.findPointerIndex(id)
+        val slot = pressed[id]
+        if (at < 0 || slot == null || !listener.canHoldSend ||
+            slotAt(event.getX(at), event.getY(at)) !== slot ||
+            event.getX(at) !in 0f..width.toFloat() || event.getY(at) !in 0f..height.toFloat()
+        ) {
+            cancelSendHold()
+        }
+    }
 
     private fun updateDelete(event: MotionEvent) {
         if (deletion.pointer < 0) return
@@ -232,6 +264,7 @@ class KeyboardView(
     var enterLabel: String?
         get() = painter.enterLabel
         set(value) {
+            cancelSendHold()
             painter.enterLabel = value
             invalidate()
         }
@@ -244,6 +277,7 @@ class KeyboardView(
     }
 
     fun setRows(rows: List<List<Key>>, side: Boolean = false) {
+        cancelSendHold()
         this.rows = rows
         this.side.enabled = side
         painter.setLayout(rows)
@@ -308,6 +342,8 @@ class KeyboardView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) cancelSendHold()
+        if (event.actionMasked == MotionEvent.ACTION_MOVE) trackSend(event)
         if (side.onTouch(event, ::invalidate)) return true
         val index = event.actionIndex
         val pointer = event.getPointerId(index)
@@ -340,6 +376,12 @@ class KeyboardView(
                         timer.postDelayed(repeatBackspace, REPEAT_DELAY_MS)
                     }
 
+                    slot.key is Key.Enter && settings.holdSendNewline && !painter.composing &&
+                        listener.canHoldSend -> {
+                        sendHold.start(pointer, event.eventTime)
+                        timer.postAtTime(showNewline, event.eventTime + SendHold.DELAY_MS)
+                    }
+
                     slot.key is Key.Space -> {
                         spacePointer = pointer
                         spaceAnchorX = event.getX(index)
@@ -367,6 +409,17 @@ class KeyboardView(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (pointer == sendHold.pointer) {
+                    trackSend(event)
+                    if (pointer == sendHold.pointer) {
+                        val newline = painter.holdingSend || sendHold.longEnough(event.eventTime)
+                        val key = pressed.getValue(pointer).key
+                        cancelSendHold()
+                        // 只提交换行字符，应用拒绝时也不能回退到发送动作。
+                        listener.onKey(if (newline) Key.Text("\n") else key)
+                    }
+                    return true
+                }
                 if (pointer == deletion.pointer) {
                     updateDelete(event)
                     timer.removeCallbacks(repeatBackspace)
@@ -619,6 +672,7 @@ class KeyboardView(
     }
 
     private fun release() {
+        cancelSendHold()
         if (deletion.dragging) listener.finishDelete(false)
         deletion.reset()
         pressed.clear()

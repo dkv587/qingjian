@@ -21,6 +21,8 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
     private val src = Rect()
     private val dst = Rect()
 
+    private var labels = arrayOfNulls<String>(0)
+    private var available = FloatArray(0)
     private var preedit = ""
     private var image: StripImage? = null
 
@@ -49,11 +51,20 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
     fun show(preedit: String, candidates: List<Candidate>) {
         this.preedit = preedit
         this.candidates = candidates
+        // 只在候选进入视口时处理混排间距。换帧清空旧标签，横滑和重绘时复用。
+        if (labels.size < candidates.size) labels = arrayOfNulls(candidates.size) else labels.fill(null)
     }
 
     /** 换上新画的一帧；画不出来（null）时只铺底色。 */
     fun paint(image: StripImage?) {
         this.image = image
+        if (image == null) return
+        // 系统拉丁字形和渲染器所用字体宽度有差别。先用同一候选格的内边距，再考虑缩放。
+        if (available.size < candidates.size) available = FloatArray(candidates.size)
+        available.fill(0f)
+        for (hit in image.hits) {
+            if (hit.sense == null && hit.candidate in candidates.indices) available[hit.candidate] = hit.rect.width()
+        }
     }
 
     fun indexAt(contentX: Float): Int = image?.candidateAt(contentX) ?: -1
@@ -98,7 +109,8 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
         }
         for (word in image.words) {
             if (word.x + word.width / 2 < scrollX || word.x - word.width / 2 > scrollX + viewWidth) continue
-            val text = candidates.getOrNull(word.index)?.text ?: continue
+            val candidate = candidates.getOrNull(word.index) ?: continue
+            val text = labels[word.index] ?: candidateLabel(candidate.text).also { labels[word.index] = it }
             drawWord(canvas, word, text, shift)
         }
         val size = CONTACT_MARK_DP * density
@@ -118,9 +130,17 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
         val paint = wordPaint
         paint.textSize = word.size
         paint.textScaleX = 1f
-        val width = paint.measureText(text)
+        var width = paint.measureText(text)
         if (width <= 0f) return
-        val limit = word.width + 4f * density
+        val raw = candidates[word.index]
+        var limit = word.width + 4f * density
+        if (width > limit && !raw.contact && !raw.cloud && text.hasLatinOrDigit()) {
+            limit = maxOf(limit, (available.getOrNull(word.index) ?: 0f) - 8f * density)
+            if (width > limit) {
+                paint.textSize *= maxOf(0.92f, limit / width)
+                width = paint.measureText(text)
+            }
+        }
         if (width > limit) paint.textScaleX = limit / width
         val x = word.x - minOf(width, limit) / 2
         val cy = word.y + shift
@@ -144,11 +164,14 @@ class CandidateStrip(private val density: Float, private val barHeight: Float, m
             val dx = paint.getRunAdvance(text, 0, text.length, 0, text.length, false, start)
             canvas.drawTextRun(text, start, end, 0, text.length, x + dx, baseline, false, paint)
         }
+        val raw = candidates[word.index].text
         var start = 0
         for (range in word.diff) {
-            if (range.first < start || range.last >= text.length) continue
-            run(start, range.first, word.color)
-            start = range.last + 1
+            if (range.first < 0 || range.last >= raw.length || range.isEmpty()) continue
+            val from = labelOffset(raw, text, range.first)
+            if (from < start) continue
+            run(start, from, word.color)
+            start = labelOffset(raw, text, range.last + 1)
             run(range.first, start, word.diffColor)
         }
         run(start, text.length, word.color)

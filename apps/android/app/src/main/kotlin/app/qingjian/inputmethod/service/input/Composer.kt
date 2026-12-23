@@ -26,6 +26,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     interface Host {
         val connection: InputConnection?
         val cursorPosition: Int
+        val allowPredictionUpdate: Boolean
 
         /** Shift 的状态；单次的出过一个大写字母后由这边熄掉。 */
         var shift: ShiftState
@@ -59,7 +60,8 @@ class Composer(private val engine: Engine, private val host: Host) {
     private var lastWord: LastWord? = null
 
     fun selectionChanged(start: Int, end: Int) {
-        if (start != end || lastWord?.end != end) lastWord = null
+        if (nineKey && !privateInput && !composing && start != end) engine.verifyNineContext("")
+        if (lastWord?.selection(start, end) != true) lastWord = null
     }
 
     fun reselect(): Boolean {
@@ -73,6 +75,7 @@ class Composer(private val engine: Engine, private val host: Host) {
             apply(engine.clear())
             return false
         }
+        word.retry(engine::retryDeletedWord)
         editor.expectRetraction()
         apply(restored)
         return true
@@ -226,7 +229,10 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     fun onKey(key: Key, repeat: Boolean = false) {
-        lastWord = null
+        lastWord = lastWord?.takeIf {
+            !repeat && !composing && !privateInput && nineKey && stripOnlyPinyin &&
+                it.beforeKey(key, host.connection, host.cursorPosition, engine::retryDeletedWord)
+        }
         awaitingDelete = false
         if (englishInput.active && key !is Key.Letter && key != Key.Shift && key != Key.Backspace) dismissEnglish()
         if ((key == Key.Backspace || key == Key.Clear) && !composing && completing &&
@@ -428,10 +434,13 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     fun setPriority(index: Int, value: Int) = apply(engine.setPriority(index, value))
 
-    fun select(index: Int) = choose { engine.select(index) }
+    fun select(index: Int) = choose { before ->
+        if (before.isNullOrEmpty() || privateInput || directInput) engine.select(index)
+        else engine.selectEnglish(index, before)
+    }
 
-    private fun choose(select: () -> Frame) {
-        if (!englishInput.active) return apply(select())
+    private fun choose(select: (String?) -> Frame) {
+        if (!englishInput.active) return apply(select(null))
         val frame = host.connection?.let { englishInput.choose(it, select) }
         apply(frame ?: engine.clear())
     }
@@ -474,6 +483,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     }
 
     /** 长按候选选了「删除」：用户词整删、词库词清学习记录，结果用一句话提示。 */
+    fun block(index: Int) = apply(engine.blockCandidate(index))
     fun forget(index: Int) = apply(engine.forget(index))
 
     /**
@@ -538,6 +548,8 @@ class Composer(private val engine: Engine, private val host: Host) {
         awaitingDelete = false
         if (composing || !engine.ready) return
         val before = host.connection?.getTextBeforeCursor(COMPLETION_CONTEXT, 0)?.toString().orEmpty()
+        // 复用补全读取的光标前文，发送清空或移动光标后不再接着上一句选词。
+        if (nineKey && !privateInput && !directInput && !typed) engine.verifyNineContext(before)
         if (englishInput.active && !typed && !deleted) {
             if (!englishInput.matches(before)) dismissEnglish()
             return
@@ -737,7 +749,9 @@ class Composer(private val engine: Engine, private val host: Host) {
 
     /** 组句中隔一会儿取一次云联想结果；到了就插进候选重画，组句结束不再取。 */
     private val pollPrediction: Runnable = Runnable {
-        if (!composing) return@Runnable
+        // 取结果时 Rust 已经插入新候选。先判断能否刷新，避免画面与上屏下标错位。
+        // 用户已开始选词时停止本轮轮询，下一次编辑拼音后由 apply 重新调度。
+        if (!composing || !host.allowPredictionUpdate) return@Runnable
         val frame = engine.pollPrediction()
         if (frame != null && frame.preedit == preedit) {
             candidates = frame.candidates

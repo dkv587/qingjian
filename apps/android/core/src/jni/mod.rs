@@ -8,6 +8,7 @@ mod clipboard;
 mod cloud;
 mod contacts;
 mod expression;
+mod habits;
 mod logging;
 mod operations;
 mod options;

@@ -17,23 +17,45 @@ impl Session {
 
     pub fn set_priority(&mut self, index: usize, value: i8) -> Frame {
         let mut next = self.priorities.clone();
-        if self
+        let changed = self
             .candidates
             .items
             .get(index)
-            .is_some_and(|word| next.set(&self.engine, word, value))
-        {
-            let tmp = self.user_dir.join("candidate-priorities.tmp");
-            let save = || -> std::io::Result<()> {
-                fs::create_dir_all(&self.user_dir)?;
-                fs::write(&tmp, serde_json::to_vec(&next)?)?;
-                fs::rename(&tmp, self.user_dir.join(FILE))
-            };
-            match save() {
-                Ok(()) => self.priorities = next,
-                Err(error) => tracing::warn!(%error, "cannot save candidate priorities"),
-            }
+            .is_some_and(|word| next.set(&self.engine, word, value));
+        if changed && save(&self.user_dir, &next) {
+            self.priorities = next;
+            self.refresh(String::new())
+        } else {
+            let mut frame = self.frame(String::new());
+            frame.notice = "habit.failed".into();
+            frame
         }
-        self.refresh(String::new())
     }
+
+    pub fn block_candidate(&mut self, index: usize) -> Frame {
+        let mut next = self.priorities.clone();
+        let eligible = self.candidates.items.get(index).filter(|c| {
+            !self.engine.is_private() && !self.engine.is_contact(&c.text) && c.kind.forgettable()
+        });
+        let ok = eligible.is_some_and(|c| next.change(Preferences::BLOCKED, &c.text, 0, -2))
+            && save(&self.user_dir, &next);
+        if ok {
+            self.priorities = next;
+        }
+        let mut frame = self.refresh(String::new());
+        frame.notice = if ok { "habit.blocked" } else { "habit.failed" }.into();
+        frame
+    }
+}
+
+pub(super) fn save(dir: &Path, preferences: &Preferences) -> bool {
+    let write = || -> std::io::Result<()> {
+        fs::create_dir_all(dir)?;
+        qingjian_core::storage::write_atomic(&dir.join(FILE), |file| {
+            serde_json::to_writer(file, preferences).map_err(std::io::Error::other)
+        })
+    };
+    write()
+        .inspect_err(|error| tracing::warn!(%error, "cannot save candidate preferences"))
+        .is_ok()
 }

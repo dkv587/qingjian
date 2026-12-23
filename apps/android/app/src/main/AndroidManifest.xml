@@ -48,6 +48,7 @@
         </activity>
 
         <activity android:name=".settings.page.InputSettingsActivity" android:exported="false" />
+        <activity android:name=".settings.page.HabitsActivity" android:exported="false" />
         <activity android:name=".settings.page.CandidatesActivity" android:exported="false" />
         <activity android:name=".settings.page.VocabularyActivity" android:exported="false" />
         <activity android:name=".settings.page.KeyboardSettingsActivity" android:exported="false" />

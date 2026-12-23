@@ -20,7 +20,6 @@
     <string name="voice_processing">正在识别…</string>
     <string name="voice_finish_now">轻击结束</string>
     <string name="voice_tap">说完点话筒</string>
-    <string name="voice_local_tap">离线听写 · 说完点话筒</string>
     <string name="voice_preparing">正在准备麦克风…</string>
     <string name="voice_packs">离线语音包</string>
     <string name="voice_light">轻量 · 内置</string>
@@ -58,4 +57,8 @@
     <string name="voice_pack_remove_failed">未能删除语音包，请重试</string>
     <string name="voice_pack_import_hint">请选择未解压的官方文件 %1$s.tar.bz2</string>
     <string name="voice_pack_space">管理已下载的离线语音包</string>
+    <string name="voice_speaking">正在听写</string>
+    <string name="voice_revert">恢复原文</string>
+    <string name="voice_change_done">已纠错</string>
+    <string name="voice_permission_ready">麦克风已就绪，重新打开键盘后点话筒或长按空格开始</string>
 </resources>

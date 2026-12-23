@@ -1,5 +1,5 @@
 //! 九键整句和纠错共用一个可取消的查询。工作线程只重开随包的只读映射，不加载个人文件。
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak, mpsc};
 
 use qingjian_core::nine_key::{Edits, Keypad, repair};
@@ -8,7 +8,6 @@ use qingjian_dictionary::{Dictionary, GENERAL_DICTIONARY};
 use qingjian_lm::LanguageModelFiles;
 
 use super::Session;
-use super::dictionaries::Mounted;
 use crate::frame::Frame;
 
 type SearchResult = (Vec<String>, Edits);
@@ -26,7 +25,7 @@ pub(super) struct Repair {
 
 fn search(
     data: &Path,
-    dictionaries: &[Mounted],
+    dictionaries: &[PathBuf],
     blocked: Vec<String>,
     keys: &str,
     preview: Option<(String, TraditionalVariant, Option<qingjian_core::Candidate>)>,
@@ -37,7 +36,7 @@ fn search(
     let dict = Dictionary::from_path(data.join("dict.qj")).ok()?;
     let mut engine = Engine::new(dict).with_language_model(Box::new(model));
     let mut extras = Vec::new();
-    for (path, ..) in dictionaries {
+    for path in dictionaries {
         if cancelled() {
             return None;
         }
@@ -94,7 +93,7 @@ impl Session {
         }
         let keys = self.engine.composition().text().to_owned();
         let data = self.data_dir.clone();
-        let dictionaries = self.dictionaries.clone();
+        let dictionaries = self.repair_dictionaries.clone();
         let blocked = self.engine.blocked_words().to_vec();
         let (sender, receiver) = mpsc::channel();
         let live = Arc::new(());
@@ -153,6 +152,9 @@ impl Session {
                 for raw in results {
                     let text = self.engine.repair_output(&raw);
                     if job.same_keys && self.candidates.items.iter().any(|c| c.text == text) {
+                        continue;
+                    }
+                    if self.priorities.blocked(&text) {
                         continue;
                     }
                     if !shown.contains(&text)

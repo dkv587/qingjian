@@ -201,7 +201,7 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 
 ## 高级
 
-- BackupArchive 个人备份用独立版本清单，白名单限制设置与文件。旧导出不能还原。临时目录校验 ZIP 和每项 CRC，单文件上限 32 MiB、总数据上限 128 MiB。恢复时在主线程卸载引擎、改名替换、提交设置，失败回滚并重新加载。备份不加密，只导入自己保管的文件。
+- BackupArchive 个人备份用独立版本清单，白名单限制设置与文件。旧导出不能还原。临时目录校验 ZIP 和每项 CRC，单文件上限 32 MiB、总数据上限 128 MiB。恢复等正在装配的引擎完成，再在主线程卸载引擎、改名替换、同步提交设置。`RestoreJournal` 在应用私有目录保留原件和所选设置的原值。替换失败立即回滚，进程中断后在下次启动、读入偏好和装配引擎前继续回滚。备份不加密，只导入自己保管的文件。
 
 手机首页「数据」页提供存储空间管理、导出数据、清空学习数据和诊断日志，不露文件路径。
 
@@ -235,8 +235,8 @@ PC 上只对实体键盘有意义的项（Shift + 字母、切换键、翻页键
 设计见 [design/voice-and-swipe.md](../design/voice-and-swipe.md)。识别方有 Android SDK 的本地普通话与 Rust 侧的火山引擎豆包流式识别（`crates/qingjian-voice`）；「语音识别」页没配好时退回占位的 `UnavailableRecognizer`，三处入口都在工具栏的位置放一行可点的提示（`CandidateBarView.showNotice`，5 秒或出候选后收起），点了进设置页；快捷翻译没配云端同样。原来只弹 toast，一闪就过、也没有去设置的路，用户反馈像点了没反应。
 
 - 入口都进 `voice/VoiceInput`：`KeyboardView` 按住空格 400 ms 不动问 `onVoiceHold`（开着「长按空格说话」时），开不起来退回挪光标；横向滑开一格（14 dp）先到就是挪光标。工具栏话筒与全面屏底栏语音键是点按进。
-- 识别方式是 `VoiceRecognizer`（是否可用、要不要录音权限、开始、说完、取消，回调中间结果、最终结果、出错、音量）。两种服务共用 `Microphone`，用 `AudioRecord`（`VOICE_RECOGNITION` 源）录 16 kHz 单声道，每 20 ms 读取 320 个采样。录音线程首帧到达后才提示就绪和轻震，响度按帧刷新。正常松手先交完末帧再发结束标记，取消立即丢弃。云端 `EngineRecognizer` 经 `Native.voiceFeed` 交 Rust、每 100 ms `pollVoice` 取结果；`voiceAvailable` 为真（配好了）时 `VoiceInput` 才选它。收尾（说完、出错、取消）一律在 `stop()` 里停录音线程，出错时也得停，不然麦克风一直开着。以后可加系统 `SpeechRecognizer`、切到系统语音输入法。
-- `VoiceRoute` 只允许显式选中的服务启动。离线听写用 sherpa-onnx 1.13.2，`SpeechModels` 在单一工作线程按需加载一个识别器，流逐次释放，模型空闲 20 秒、切换、内存回收或服务销毁时释放。录音线程直接送入 `SpeechQueue`，上限 250 帧（5 秒），额外保留结束标记位置。取消时清空并唤醒工作线程。
+- 识别方式是 `VoiceRecognizer`（是否可用、要不要录音权限、开始、说完、取消，回调中间结果、最终结果、出错、音量）。两种服务共用 `Microphone`，用 `AudioRecord`（`VOICE_RECOGNITION` 源）录 16 kHz 单声道。离线首帧先读取 80 个采样（5 ms），后续帧和云端录音每 20 ms 读取 320 个采样。录音线程首帧到达后才提示就绪和轻震，响度按帧刷新。正常松手先交完末帧再发结束标记，取消立即丢弃。云端 `EngineRecognizer` 经 `Native.voiceFeed` 交 Rust、每 100 ms `pollVoice` 取结果；`voiceAvailable` 为真（配好了）时 `VoiceInput` 才选它。收尾（说完、出错、取消）一律在 `stop()` 里停录音线程，出错时也得停，不然麦克风一直开着。以后可加系统 `SpeechRecognizer`、切到系统语音输入法。
+- `VoiceRoute` 只允许显式选中的服务启动。离线听写用 sherpa-onnx 1.13.2，`SpeechModels` 在单一工作线程按需加载一个识别器，流逐次释放，模型空闲 20 秒、切换、内存回收或服务销毁时释放。录音线程直接送入 `SpeechQueue`，上限 250 帧（约 5 秒），额外保留结束标记位置。流式识别按需合并已到的最多四帧，结束标记独立处理。整句识别按段保留原始采样，送模型前才转为浮点。取消时清空并唤醒工作线程。
 - 内置 [Zipformer Small CTC](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-small-ctc-zh-int8-2025-04-01) 从 APK 的 `assets/voice` 读取，首尾分别补 320 / 1000 ms 数字静音。可选 [X-ASR](https://k2-fsa.github.io/sherpa/onnx/x-asr/index.html) 用 160 ms 流式中英 int8 模型，清掉汉字之间的字元空格，补 1200 ms 尾静音以保留末字。整句 [SenseVoice](https://k2-fsa.github.io/sherpa/onnx/sense-voice/pretrained.html) 采用中文识别，12 秒后优先在静音处分段，每段不超过 20 秒，结束时统一上屏。
 - X-ASR 原版和智能标点版的权重、词表必须配套使用。新包追加到 `SpeechPack` 枚举末尾，保留旧版导入请求码和用户选择。流式预览不显示字元分隔空格和模型标点，提前确认时取同帧原文。中文字数与时间戳一一对应时用制表符和换行标记至少 650 / 1150 ms 的字间停顿，混合英文或未对齐时跳过。正常结束在识别线程调用 `Native.formatDictation`，不复用云端配置、不改通用上屏逻辑。
 - 语音页的「智能文本处理」只在本地离线模式显示。`DictationOption` 使用独立的五个布尔值，默认开启自动标点、数字和日期时间，重复语气词合并与末尾句号默认关闭。关掉自动标点后，末尾句号选项禁用且保留原值。

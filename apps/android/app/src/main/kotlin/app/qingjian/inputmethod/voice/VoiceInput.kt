@@ -22,6 +22,10 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
         /** 开始说话前：组句落下，识别出的字接在后面。 */
         fun prepareVoice()
 
+        val keyboardVisible: Boolean
+
+        val allowVoiceCorrection: Boolean
+
         val connection: InputConnection?
 
         /** 说话途中听出来的字：放进输入框、处在编辑中；空串撤掉。 */
@@ -63,7 +67,7 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
         // 只走明确选择的服务。离线失败或切换配置时绝不回退到云端。
         val route = VoiceConfig.route(context)
         val picked = when (route) {
-            VoiceRoute.LOCAL -> OfflineRecognizer(context)
+            VoiceRoute.LOCAL -> OfflineRecognizer(context, host.allowVoiceCorrection)
             VoiceRoute.CLOUD -> EngineRecognizer(context, engine)
             VoiceRoute.PAUSED -> {
                 host.toast(context.getString(R.string.voice_cloud_paused))
@@ -76,10 +80,16 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
             return false
         }
         if (picked.needsMicrophone && !MicrophonePermissionActivity.granted(context)) {
-            // 弹系统的权限框；给了就直接开始（按着空格的那次手指早抬起了，按点按算）
+            // 权限窗口可能使键盘隐藏。只在原输入框仍可见时继续，否则等待用户再次发起。
+            val connection = host.connection
             MicrophonePermissionActivity.request(context) { granted ->
-                if (!granted) host.toast(context.getString(R.string.voice_no_permission))
-                else if (VoiceConfig.route(context) == route) start(holding = false)
+                when {
+                    !granted -> host.toast(context.getString(R.string.voice_no_permission))
+                    VoiceConfig.route(context) != route -> return@request
+                    connection == null || host.connection !== connection || !host.keyboardVisible ->
+                        host.toast(context.getString(R.string.voice_permission_ready))
+                    else -> start(holding = false)
+                }
             }
             return false
         }
@@ -150,6 +160,8 @@ class VoiceInput(private val context: Context, private val engine: Engine, priva
     override fun onPartial(text: String) {
         if (!active) return
         preview = text
+        // 私密输入框与内部编辑器不在面板上再次展示文字。
+        panel?.showTranscript(if (host.allowVoiceCorrection) text else "")
         host.composeVoice(text)
     }
 

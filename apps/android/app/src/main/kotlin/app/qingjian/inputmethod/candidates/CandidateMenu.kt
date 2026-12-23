@@ -65,16 +65,26 @@ internal class CandidateMenu(private val anchor: View, private val palette: Pale
     }
     val showing get() = window.isShowing
 
-    fun show(items: List<Item>, senses: Int, screenX: Float) {
+    var gridMenu = false
+        private set
+
+    fun show(items: List<Item>, senses: Int, screenX: Float, gridY: Float? = null) {
+        gridMenu = gridY != null
         cells.clear()
-        initial = if (senses == 0) -1 else 0
+        initial = if (senses == 0 || gridMenu) -1 else 0
         selected = initial
         val origin = IntArray(2)
         anchor.getLocationOnScreen(origin)
         val maxWidth = (anchor.width - 4 * padding).coerceAtLeast(1f)
         val root = IntArray(2)
         anchor.rootView.getLocationOnScreen(root)
-        val available = root[1] + anchor.rootView.height - origin[1] - anchor.height - 4 * padding
+        // 展开面板内选手指上下空间更大的一侧。面板里直接松手始终取消。
+        val above = gridY != null && gridY > anchor.height / 2f
+        val available = when {
+            gridY == null -> root[1] + anchor.rootView.height - origin[1] - anchor.height - 4 * padding
+            above -> gridY - 4 * padding
+            else -> anchor.height - gridY - 4 * padding
+        }
         val limit = minOf(420 * density, maxWidth)
         val rows = mutableListOf<List<Item>>()
         var start = 0
@@ -109,10 +119,15 @@ internal class CandidateMenu(private val anchor: View, private val palette: Pale
         val offset = (screenX - origin[0] - cells.first().bounds.centerX())
             .coerceIn(padding, (anchor.width - window.width - padding).coerceAtLeast(padding))
         left = origin[0] + offset
-        top = origin[1] + anchor.height + padding
+        val dy = when {
+            gridY == null -> anchor.height + padding
+            above -> gridY - window.height - padding
+            else -> gridY + padding
+        }
+        top = origin[1] + dy
         anchor.getLocationInWindow(origin)
         window.showAtLocation(anchor, Gravity.TOP or Gravity.LEFT, (origin[0] + offset).toInt(),
-            (origin[1] + anchor.height + padding).toInt())
+            (origin[1] + dy).toInt())
         content.invalidate()
     }
 

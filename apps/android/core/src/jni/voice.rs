@@ -197,6 +197,7 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_correctDictatio
     text: JString<'local>,
     level: jint,
     vocabulary: JString<'local>,
+    personal: JString<'local>,
     directory: JString<'local>,
 ) -> jstring {
     use qingjian_core::sentence::{LanguageModel, NoLanguageModel};
@@ -204,6 +205,7 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_correctDictatio
     catch_unwind(AssertUnwindSafe(|| {
         let text = String::from(env.get_string(&text).ok()?);
         let level = u8::try_from(level).ok()?;
+        let personal = String::from(env.get_string(&personal).ok()?);
         let vocabulary = String::from(env.get_string(&vocabulary).ok()?);
         let dir = String::from(env.get_string(&directory).ok()?);
         let model = (level >= 2)
@@ -217,7 +219,13 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_correctDictatio
             Some(model) => model,
             None => &NoLanguageModel,
         };
-        let result = qingjian_core::voice::correct_dictation(&text, level, &vocabulary, lm);
+        let result = qingjian_core::voice::correct_personal_dictation(
+            &text,
+            level,
+            &vocabulary,
+            &personal,
+            lm,
+        );
         env.new_string(result).ok().map(JString::into_raw)
     }))
     .ok()
@@ -239,6 +247,41 @@ pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_validDictationV
     }))
     .unwrap_or(false)
     .into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_eligibleDictationWord<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    text: JString<'local>,
+) -> jboolean {
+    catch_unwind(AssertUnwindSafe(|| {
+        env.get_string(&text)
+            .is_ok_and(|s| qingjian_core::voice::eligible_dictation_word(&String::from(s)))
+    }))
+    .unwrap_or(false)
+    .into()
+}
+
+/// 仅在用户确认后提交一对词，永不保存整段试用文本。
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_app_qingjian_inputmethod_core_Native_confirmDictationPair<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    words: JString<'local>,
+    heard: JString<'local>,
+    intended: JString<'local>,
+) -> jstring {
+    catch_unwind(AssertUnwindSafe(|| {
+        let words = String::from(env.get_string(&words).ok()?);
+        let heard = String::from(env.get_string(&heard).ok()?);
+        let intended = String::from(env.get_string(&intended).ok()?);
+        let next = qingjian_core::voice::confirm_dictation_pair(&words, &heard, &intended)?;
+        env.new_string(next).ok().map(JString::into_raw)
+    }))
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
 }
 
 /// 撤销时恢复与当前简繁设置一致的原文，不再次计入输入统计。

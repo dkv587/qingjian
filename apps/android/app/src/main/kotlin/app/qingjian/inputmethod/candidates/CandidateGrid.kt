@@ -10,7 +10,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.text.TextPaint
-import android.text.TextUtils
 import android.view.MotionEvent
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.candidates.grid.CandidateCell
@@ -37,6 +36,7 @@ class CandidateGrid(
     actions: PanelActions,
     headerHeight: Float,
     private val textScale: Float,
+    private val bar: CandidateBarView,
 ) : PanelView(context, palette, actions, headerHeight) {
     override val hasHeader = false
     init {
@@ -65,6 +65,7 @@ class CandidateGrid(
     private val cloudWidth = ink.dp(cloudDp + 4f)
 
     private var preedit = ""
+    private var labels: List<String> = emptyList()
     private var candidates: List<Candidate> = emptyList()
     private var singleChars = false
     private var canRepair = false
@@ -117,6 +118,7 @@ class CandidateGrid(
     private var cells: List<CandidateCell> = emptyList()
 
     fun show(preedit: String, candidates: List<Candidate>, singleChars: Boolean, pinyin: GridPinyin) {
+        pressedCandidate = null
         val changed = this.preedit != preedit || this.pinyin != pinyin
         canRepair = actions.canRepair()
         if (changed || !canRepair) leaveRepair()
@@ -128,6 +130,7 @@ class CandidateGrid(
         if (changed || this.singleChars != singleChars) scroll.reset()
         this.preedit = preedit
         this.candidates = candidates
+        labels = candidates.map { candidateLabel(it.text) }
         this.singleChars = singleChars
         this.pinyin = pinyin
         codes = emptyList()
@@ -166,8 +169,8 @@ class CandidateGrid(
         repairSwitch.set(pad, repairArea.bottom, pad + minOf(ink.dp(86f), repairArea.width() * 0.4f), bottom)
         repairButton.set(repairSwitch)
         repairButton.inset(0f, minOf(ink.dp(5f), footer * 0.12f))
-        val widths = candidates.map { candidate ->
-            val word = wordPaint.measureText(candidate.text) + if (candidate.cloud) cloudWidth else 0f
+        val widths = candidates.mapIndexed { index, candidate ->
+            val word = wordPaint.measureText(labels[index]) + if (candidate.cloud) cloudWidth else 0f
             val gloss = candidate.senses.firstOrNull()?.let { ink.measure(glossText(it), glossSp) } ?: 0f
             maxOf(word, gloss) + ink.dp(10f)
         }
@@ -255,14 +258,20 @@ class CandidateGrid(
     }
 
     override fun onDetachedFromWindow() {
+        if (bar.choicesOpen) bar.closePopup()
         leaveRepair()
         super.onDetachedFromWindow()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // 结果在落指之后才到，松手不能选中尚未看过的整句。
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) touchedPage = repairPage
-        return super.onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            touchedPage = repairPage
+            pressedCandidate = if (repairing) null else hitWord(event.x, event.y)
+        }
+        val menu = bar.choicesOpen
+        val handled = super.onTouchEvent(event)
+        return if (menu) bar.onPopupTouch(event) else handled
     }
 
     private fun drawRepairs(canvas: Canvas) {
@@ -380,26 +389,27 @@ class CandidateGrid(
             if (y + rowHeight < body.top || y >= body.bottom) continue
             if (cell.column == 0 && cell.row > 0) ink.line(canvas, body.left, y, body.right, y, separator)
             val cx = body.left + (cell.column + cell.span / 2f) * columnWidth
-            drawWord(canvas, candidates[cell.index], cx, y + rowHeight / 2, cell.span * columnWidth - ink.dp(8f))
+            drawWord(canvas, cell.index, cx, y + rowHeight / 2, cell.span * columnWidth - ink.dp(8f))
         }
         canvas.restore()
     }
 
     private fun glossText(sense: Sense) = listOfNotNull(sense.pos, sense.text).joinToString(" ")
 
-    private fun drawWord(canvas: Canvas, candidate: Candidate, cx: Float, cy: Float, maxWidth: Float) {
+    private fun drawWord(canvas: Canvas, index: Int, cx: Float, cy: Float, maxWidth: Float) {
+        val candidate = candidates[index]
         val gloss = candidate.senses.firstOrNull()
         val y = if (gloss == null) cy else cy - ink.dp(8f * textScale)
         val color = if (candidate.cloud) palette.cloud else palette.text
         val icon = if (candidate.cloud) cloudWidth else 0f
         val room = (maxWidth - icon).coerceAtLeast(1f)
-        val text = TextUtils.ellipsize(candidate.text, wordPaint, room, TextUtils.TruncateAt.END).toString()
+        val text = fitCandidate(labels[index], wordPaint, room)
         wordPaint.color = color
         // 展开后多行候选使用系统常规字重，省去候选条的额外描边。
         val baseline = y - (wordPaint.descent() + wordPaint.ascent()) / 2
         canvas.drawText(text, cx + icon / 2, baseline, wordPaint)
         if (candidate.cloud) {
-            val shown = minOf(wordPaint.measureText(candidate.text), room)
+            val shown = wordPaint.measureText(text)
             ink.icon(canvas, Icon.CLOUD, cx - shown / 2 - ink.dp(2f), y, cloudDp, palette.cloud)
         }
         if (gloss != null) {
@@ -456,18 +466,25 @@ class CandidateGrid(
                 }
             }
             delete.contains(x, y) -> if (prefix.isEmpty()) actions.deleteBackward() else filter(prefix.dropLast(1))
-            body.contains(x, y) -> {
-                val row = ((y - body.top + scroll.offset) / rowHeight).toInt()
-                val column = ((x - body.left) / columnWidth).toInt()
-                val cell = cells.firstOrNull { it.row == row && column in it.column until it.column + it.span }
-                if (cell != null) actions.selectCandidate(cell.index)
-            }
+            body.contains(x, y) -> pressedCandidate?.let(actions::selectCandidate)
         }
+    }
+
+    private var pressedCandidate: Int? = null
+
+    private fun hitWord(x: Float, y: Float): Int? {
+        if (!body.contains(x, y) || delete.contains(x, y)) return null
+        val row = ((y - body.top + scroll.offset) / rowHeight).toInt()
+        val column = ((x - body.left) / columnWidth).toInt()
+        return cells.firstOrNull { it.row == row && column in it.column until it.column + it.span }?.index
     }
 
     override fun onHold(x: Float, y: Float, rawX: Float) {
         val key = if (repairing) repairDelete else delete
         if (preedit.isNotEmpty() && key.contains(x, y)) actions.clearComposition()
+        else if (!repairing) pressedCandidate?.let { index ->
+            if (index == hitWord(x, y)) bar.openChoices(index, rawX, this, y)
+        }
     }
 
     private companion object {

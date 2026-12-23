@@ -1,4 +1,6 @@
 <resources>
+    <string name="hold_send_newline_title">长按发送键换行</string>
+    <string name="hold_send_newline_note">轻点发送，按住直到键面显示「换行」后松手。滑出按键取消。部分应用不支持换行。</string>
     <string name="drag_delete_title">滑动删除</string>
     <string name="drag_delete_note">左滑选字，右滑缩小范围，松手删除。滑回起点可取消，删除后 5 秒内可撤销。</string>
     <string name="menu_forget">删除</string>
@@ -10,11 +12,11 @@
     <string name="quick_marks_note">按显示顺序输入 1 至 12 个不同标点，留空恢复默认</string>
     <string name="quick_marks_invalid">请输入 1 至 12 个不同的标点或符号</string>
     <string name="personal_backup">备份个人数据</string>
-    <string name="personal_backup_note">保存键盘偏好、个人学习词库、常用语、生词本和候选排序。ZIP 未加密，请妥善保管。</string>
+    <string name="personal_backup_note">保存键盘偏好、学习记录、常用语、生词本、候选顺序、屏蔽词、输入统计和离线听写设置（含纠错词）。ZIP 未加密，请妥善保管。</string>
     <string name="personal_restore">恢复个人数据</string>
-    <string name="personal_restore_note">选择青简个人备份。不会恢复剪贴板、云服务、下载包或导入的词库。</string>
+    <string name="personal_restore_note">预览备份，按类别恢复。保留剪贴板、云服务、下载包和导入的词库。</string>
     <string name="personal_busy">处理中…</string>
-    <string name="personal_warning">将用备份替换当前键盘偏好、个人学习记录、常用语、生词本和候选排序。备份后新增的这些数据会丢失。请先备份当前数据，仅使用自己的备份。</string>
+    <string name="personal_warning">将替换「%1$s」。这些类别中备份后新增的数据会丢失。请先备份当前数据，仅使用自己的备份。</string>
     <string name="personal_replace">确认替换</string>
     <string name="personal_saved">已保存个人备份</string>
     <string name="personal_restored">已恢复个人数据，请重新打开键盘</string>
@@ -46,4 +48,21 @@
     <string name="delivery_address">地址</string>
     <string name="delivery_all">全部</string>
     <string name="grid_edit_unavailable">这组字无法上屏，请重新选择</string>
+    <string name="restore_keyboard">键盘偏好</string>
+    <string name="restore_learning">输入习惯</string>
+    <string name="restore_priorities">候选顺序和屏蔽词</string>
+    <string name="restore_phrases">常用语</string>
+    <string name="restore_vocabulary">生词本与译词</string>
+    <string name="restore_stats">输入统计</string>
+    <string name="restore_voice">离线听写与纠错词</string>
+    <string name="restore_preview">选择恢复内容</string>
+    <string name="restore_preview_note">已校验备份。只替换勾选的类别，其余保留手机上的数据。</string>
+    <plurals name="restore_items">
+        <item quantity="one">%1$d 项</item>
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <string name="restore_separator">、</string>
+    <string name="restore_next">下一步</string>
+    <string name="restore_empty">这份备份没有可恢复的内容，手机上的数据已保留</string>
+    <string name="restore_interrupted">上次恢复中断，原数据仍在保留。请检查剩余空间后重启青简。</string>
 </resources>

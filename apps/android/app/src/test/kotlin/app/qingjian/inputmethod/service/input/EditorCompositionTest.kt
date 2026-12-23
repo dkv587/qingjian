@@ -2,6 +2,7 @@ package app.qingjian.inputmethod.service.input
 
 import android.view.inputmethod.InputConnection
 import app.qingjian.inputmethod.core.frame.Frame
+import app.qingjian.inputmethod.keyboard.layout.Key
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +43,32 @@ class EditorCompositionTest {
         assertFalse(word.matches(connection, 4))
         assertTrue(LastWord.capture(connection, -1, "开发", "52432") == null)
         assertTrue(LastWord.capture(connection, 2, "开发", "") == null)
+    }
+
+    @Test fun retryValidatesADeletedSuffixByCodePoint() {
+        before = "请看你𠮷"
+        val word = requireNotNull(LastWord.capture(connection, 2, "你𠮷", "6454"))
+        assertTrue(word.beforeKey(Key.Backspace, connection, 5) { _, _, _ -> error("too early") })
+        before = "请看你"
+        assertTrue(word.selection(3, 3))
+        assertFalse(word.matches(connection, 3))
+        val retry = mutableListOf<Triple<String, String, Int>>()
+        assertFalse(word.beforeKey(Key.Digit('5', "JKL"), connection, 3) { text, keys, count ->
+            retry.add(Triple(text, keys, count))
+        })
+        assertEquals(listOf(Triple("你𠮷", "6454", 1)), retry)
+    }
+
+    @Test fun retryRejectsCursorMovesAndChangedPrefixes() {
+        val word = requireNotNull(LastWord.capture(connection, 2, "你好", "64426"))
+        val unexpected = { _: String, _: String, _: Int -> error("stale word") }
+        assertFalse(word.selection(3, 3))
+        assertFalse(word.selection(2, 4))
+        assertTrue(word.beforeKey(Key.Backspace, connection, 4, unexpected))
+        assertFalse(word.beforeKey(Key.Digit('4', "GHI"), connection, 4, unexpected))
+        assertTrue(word.selection(3, 3))
+        before = "请看他"
+        assertFalse(word.beforeKey(Key.Digit('4', "GHI"), connection, 3, unexpected))
     }
 
     @Test fun retractionExemptsOnlyOneEmptyEditorCallback() {

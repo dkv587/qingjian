@@ -36,6 +36,7 @@ import app.qingjian.inputmethod.core.store.ClipboardStore
 import app.qingjian.inputmethod.core.store.PhraseItem
 import app.qingjian.inputmethod.core.store.Shuangpin
 import app.qingjian.inputmethod.keyboard.KeyboardView
+import app.qingjian.inputmethod.keyboard.SendHold
 import app.qingjian.inputmethod.keyboard.ShiftState
 import app.qingjian.inputmethod.keyboard.layout.Key
 import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
@@ -333,10 +334,12 @@ class QingjianInputMethodService :
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        if (::voice.isInitialized) voice.cancel()
         AppLog.info("window hidden")
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        panel?.keyboard?.cancelSendHold()
         super.onFinishInputView(finishingInput)
         voice.cancel()
         panel?.bar?.dismissNotice()
@@ -390,7 +393,12 @@ class QingjianInputMethodService :
 
     override fun sendKey(keyCode: Int) = editor?.onKey(keyCode) ?: sendDownUpKeyEvents(keyCode)
 
+    override val canHoldSend: Boolean
+        get() = editor == null && !composer.directInput && currentInputEditorInfo?.let { SendHold.supports(it.imeOptions) } == true
+
     override fun performEditorAction(): Boolean = editor == null && sendDefaultEditorAction(true)
+
+    override val allowPredictionUpdate get() = panel?.let { it.bar.press.allowPrediction(it.openPanel != null) } == true
 
     override fun showComposition(preedit: String, candidates: List<Candidate>) {
         shownPreedit = preedit
@@ -493,21 +501,14 @@ class QingjianInputMethodService :
     }
 
     override fun onCursorMove(steps: Int) = composer.moveCursor(steps)
-
     override fun onSideItem(item: String) = composer.onSideItem(item)
-
     override fun onSelect(index: Int) = composer.select(index)
-
     override fun onMoveCaret(index: Int) = composer.moveCaret(index)
-
     override fun onSelectTranslation(index: Int, sense: Int) = composer.selectTranslation(index, sense)
-
     override fun onPriority(index: Int, value: Int) = composer.setPriority(index, value)
-
+    override fun onBlock(index: Int) = composer.block(index)
     override fun onForget(index: Int) = composer.forget(index)
-
-    override fun showNotice(text: String) = toast(text)
-
+    override fun showNotice(text: String) = toast(candidateNotice(text))
     override fun openSymbolPanel() = openPanel(PanelKind.SYMBOLS)
 
     override fun onToolbar(tool: ToolbarTool): Unit = when (tool) {
@@ -769,7 +770,8 @@ class QingjianInputMethodService :
         panel?.openVoice((editor?.enterLabel ?: enterLabel) ?: getString(R.string.voice_done), actions)
 
     override fun closeVoicePanel() { panel?.close() }
-
+    override val keyboardVisible get() = isInputViewShown && panel?.bar?.isShown == true
+    override val allowVoiceCorrection get() = !composer.privateInput && !composer.directInput && editor == null
     override fun prepareVoice() {
         panel?.bar?.dismissNotice()
         composer.prepareVoice()
@@ -777,14 +779,12 @@ class QingjianInputMethodService :
 
     override fun commitVoice(text: String, original: String?) {
         val undo = composer.commitVoice(text, original) ?: return
-        panel?.bar?.showNotice(getString(R.string.voice_corrected)) {
+        panel?.bar?.showVoiceUndo(undo.change) {
             if (!undo.restore(connection)) toast(getString(R.string.voice_undo_expired))
         }
     }
 
-    override fun performVoiceAction() {
-        if (editor == null && enterLabel != null) performEditorAction()
-    }
+    override fun performVoiceAction() { if (editor == null && enterLabel != null) performEditorAction() }
 
     override fun onResizeDrag(deltaPx: Float, done: Boolean) {
         val keyboard = panel?.keyboard ?: return

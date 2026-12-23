@@ -1,4 +1,6 @@
 <resources>
+    <string name="hold_send_newline_title">Hold Send for a new line</string>
+    <string name="hold_send_newline_note">Tap to send. Hold until the key shows Enter, then release to insert a new line. Slide off to cancel. Some apps ignore new lines.</string>
     <string name="drag_delete_title">Swipe to delete</string>
     <string name="drag_delete_note">Slide left from Backspace to select text, right to shrink the selection. Release to delete or return to cancel. Undo within 5 seconds.</string>
     <string name="menu_forget">Forget</string>
@@ -10,11 +12,11 @@
     <string name="quick_marks_note">Enter up to 12 different symbols in order. Leave empty to reset.</string>
     <string name="quick_marks_invalid">Enter 1 to 12 distinct punctuation marks or symbols.</string>
     <string name="personal_backup">Back up personal data</string>
-    <string name="personal_backup_note">Saves keyboard preferences, learned words, phrases, vocabulary and candidate order. Keep the unencrypted ZIP private.</string>
+    <string name="personal_backup_note">Saves keyboard preferences, learning history, phrases, vocabulary, ranking, blocked words, statistics and offline dictation settings including custom terms. Keep the unencrypted ZIP private.</string>
     <string name="personal_restore">Restore personal data</string>
-    <string name="personal_restore_note">Choose a personal backup. Excludes clipboard, cloud services, downloads and imported dictionaries.</string>
+    <string name="personal_restore_note">Preview a backup and choose what to restore. Clipboard, cloud services, downloads and imported dictionaries stay as they are.</string>
     <string name="personal_busy">Working…</string>
-    <string name="personal_warning">This replaces keyboard preferences, learning history, phrases, vocabulary and candidate order. Later changes will be lost. Back up current data first and only use your own backup.</string>
+    <string name="personal_warning">Replace %1$s? Changes made to these categories since this backup will be lost. Back up your current data first and only use your own backup.</string>
     <string name="personal_replace">Replace data</string>
     <string name="personal_saved">Personal backup saved</string>
     <string name="personal_restored">Restored. Reopen the keyboard.</string>
@@ -46,4 +48,21 @@
     <string name="delivery_address">Address</string>
     <string name="delivery_all">All</string>
     <string name="grid_edit_unavailable">Cannot insert this combination. Choose again.</string>
+    <string name="restore_keyboard">Keyboard preferences</string>
+    <string name="restore_learning">Typing habits</string>
+    <string name="restore_priorities">Ranking and blocked words</string>
+    <string name="restore_phrases">Phrases</string>
+    <string name="restore_vocabulary">Vocabulary and glosses</string>
+    <string name="restore_stats">Typing statistics</string>
+    <string name="restore_voice">Offline dictation and terms</string>
+    <string name="restore_preview">Choose what to restore</string>
+    <string name="restore_preview_note">Backup verified. Only selected categories will be replaced.</string>
+    <plurals name="restore_items">
+        <item quantity="one">%1$d setting</item>
+        <item quantity="other">%1$d settings</item>
+    </plurals>
+    <string name="restore_separator">", "</string>
+    <string name="restore_next">Next</string>
+    <string name="restore_empty">There is nothing to restore. Your data has not changed.</string>
+    <string name="restore_interrupted">Restore was interrupted. Your original data is retained. Check free space and restart Qingjian.</string>
 </resources>

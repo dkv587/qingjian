@@ -28,6 +28,8 @@ impl Session {
     }
 
     fn show_follow_ups(&mut self, committed: &str, words: Vec<String>, frame: &mut Frame) {
+        let mut words = words;
+        words.retain(|w| !self.priorities.blocked(w));
         if words.is_empty() {
             return;
         }

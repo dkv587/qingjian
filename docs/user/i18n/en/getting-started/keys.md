@@ -7,6 +7,10 @@ description: "Qingjian's default keys on macOS, Windows and Linux: switching, pi
 This page only lists keys. In the tables, `⌥` is Option, `⌘` is Command, `⌃` is Control and `⇧` is Shift; "—" means the platform has no such key.
 For keys you can change, see [Changing keys](../personalize/keys-settings.md); Android uses an on-screen keyboard, see [Android](../platforms/android.md).
 
+On the Android nine-key keypad, hold 重输 and pick a different word for the same keys to undo learning from a mistaken selection. Hold a Chinese candidate in the bar or expanded panel, slide to Pin, Lower, Block or Forget, then release.
+
+On Android, turn on **Keyboard → Gestures → Hold Send for a new line** to tap to send, hold until Enter appears and release to insert a new line, or slide off to cancel. This is off by default.
+
 ## Switching
 
 | Action | macOS | Windows | Linux |

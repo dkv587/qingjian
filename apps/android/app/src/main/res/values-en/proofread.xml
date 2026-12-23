@@ -12,8 +12,16 @@
     <string name="voice_terms_help">Separate terms with commas. Enter a word to protect it or a pair such as 清减=青简 to replace it. Clear and save to remove all.</string>
     <string name="voice_terms_hint">张宁，清减=青简</string>
     <string name="voice_terms_invalid">Use up to 64 unique entries of 2–20 Chinese characters per term. Avoid numerals and units of time or money.</string>
+    <string name="voice_personal">Use personal words</string>
+    <string name="voice_personal_note">Protect words you created. Standard and Enhanced modes can correct one homophone in a clear name or technical context. Paused in privacy mode or when learning is off.</string>
+    <string name="voice_remember">Remember correction</string>
+    <string name="voice_remember_help">Replace “%1$s” with the spelling below. Only this pair is saved. Edit or remove it in Custom vocabulary.</string>
+    <string name="voice_expected">Enter the correct spelling</string>
+    <string name="voice_confirm_pair">Save correction</string>
+    <string name="voice_pair_invalid">Use a different term of 2–6 Chinese characters without numerals or time or money units. Edit Custom vocabulary if a rule conflicts or the list is full.</string>
+    <string name="voice_pair_saved">Saved “%1$s” → “%2$s”</string>
     <string name="voice_try">Try correction</string>
-    <string name="voice_try_note">Enter a transcript to preview your settings.</string>
+    <string name="voice_try_note">Preview a sentence or enter a term of 2–6 Chinese characters to confirm its spelling.</string>
     <string name="voice_example">我以经到了，明天在说吧</string>
     <string name="voice_check">Check</string>
     <string name="voice_check_failed">Unable to check the text. Try again later.</string>
@@ -21,6 +29,5 @@
     <string name="voice_result">Correction result</string>
     <string name="voice_comparison">Original　%1$s\n\nChecked　%2$s</string>
     <string name="voice_proofread_footer">Uses the built-in language model. Sending directly, hiding the keyboard or accepting a preview skips correction.</string>
-    <string name="voice_corrected">Corrected. Tap to undo</string>
     <string name="voice_undo_expired">Text or cursor changed. Cannot undo.</string>
 </resources>

@@ -1,5 +1,6 @@
 package app.qingjian.inputmethod.settings.page
 
+import android.content.Intent
 import android.view.View
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.store.SettingChoices
@@ -47,6 +48,9 @@ class CandidatesActivity : PageActivity() {
             ui.group(
                 getString(R.string.section_sorting),
                 listOf(
+                    ui.link(R.string.habits_title, null, R.string.habits_note) {
+                        startActivity(Intent(this, HabitsActivity::class.java))
+                    },
                     ui.toggle(R.string.learning_title, R.string.learning_note, options.learning) {
                         prefs.edit().putBoolean(Settings.KEY_LEARNING, it).apply()
                     },

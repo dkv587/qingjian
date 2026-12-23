@@ -9,7 +9,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.text.TextPaint
-import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -18,6 +17,8 @@ import androidx.core.graphics.ColorUtils
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.candidates.CandidateBarView
 import app.qingjian.inputmethod.candidates.grid.CandidateRows
+import app.qingjian.inputmethod.candidates.candidateLabel
+import app.qingjian.inputmethod.candidates.fitCandidate
 import app.qingjian.inputmethod.candidates.withCandidateStyle
 import app.qingjian.inputmethod.core.frame.Candidate
 import app.qingjian.inputmethod.panel.PanelActions
@@ -80,7 +81,7 @@ internal class LandscapeGrid(
                     canvas.drawRoundRect(card, 8 * density, 8 * density, fill)
                 }
                 text.color = if (selected) highlight else palette.text
-                val shown = TextUtils.ellipsize(words[cell.index], text, card.width() - 4 * density, TextUtils.TruncateAt.END).toString()
+                val shown = fitCandidate(words[cell.index], text, card.width() - 4 * density)
                 val baseline = card.centerY() - (text.ascent() + text.descent()) / 2
                 text.withCandidateStyle(shown) { canvas.drawText(shown, card.centerX(), baseline, text) }
             }
@@ -118,6 +119,7 @@ internal class LandscapeGrid(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     pressedIndex = hit(event)
+                    if (!quick) bar.press.begin(pressedIndex, protect = true)
                     screenX = event.rawX
                     if (!quick) postDelayed(choices, ViewConfiguration.getLongPressTimeout().toLong())
                 }
@@ -156,7 +158,7 @@ internal class LandscapeGrid(
         defaultHighlight = highlight
         val undo = candidates.singleOrNull()?.undo == true
         quick = preedit.isEmpty() && (candidates.isEmpty() || undo)
-        words = if (quick) common else candidates.map { it.text }
+        words = if (quick) common else candidates.map { candidateLabel(it.text) }
         pressedIndex = -1
         scrollTo(0, 0)
         dirty = true

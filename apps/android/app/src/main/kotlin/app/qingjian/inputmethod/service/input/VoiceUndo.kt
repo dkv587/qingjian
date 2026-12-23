@@ -4,6 +4,7 @@ package app.qingjian.inputmethod.service.input
 
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
+import app.qingjian.inputmethod.voice.VoiceFeedback
 
 internal class VoiceUndo private constructor(
     private val connection: InputConnection,
@@ -11,6 +12,8 @@ internal class VoiceUndo private constructor(
     private val corrected: String,
     private val original: String,
 ) {
+    val change: String? get() = VoiceFeedback.change(original, corrected)
+
     fun restore(current: InputConnection?): Boolean {
         if (current !== connection || position(connection, corrected) != end) return false
         connection.beginBatchEdit()
@@ -20,7 +23,9 @@ internal class VoiceUndo private constructor(
                 connection.setSelection(end, end)
                 return false
             }
-            return connection.commitText(original, 1)
+            if (connection.commitText(original, 1)) return true
+            connection.setSelection(end, end)
+            return false
         } finally {
             connection.endBatchEdit()
         }

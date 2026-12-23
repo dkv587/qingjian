@@ -5,6 +5,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 ## crates/qingjian-dictionary
 
+- Android 通过 `select_extra_dictionaries` 按标识去重。下载的 `base` 不叠加，`general` 始终按补充词库加载。启用的手动导入优先于下载和随包副本，下载仅以更新版本替换，打开失败按 `SelectedDictionary::paths` 回退。切换输入框时比较来源路径、文件状态和开关，未变化就跳过版本读取。九键整句与纠错线程单独保留启用的随包路径。
 - 词库（TSV 或 `.qj` mmap）键按字节序排好，逐音节位置二分收窄；键以 `v` 表示 ü，`lue` / `nue` 一律写成 `lve` / `nve`（TSV 解析、查询与生成工具都这么做），旧 `.qj` 含旧写法时加载成规范化的内存词库。
 - 声调：TSV 音节可带数字调（`ni3`），键一律去调，声调只给显示与注音排序（`Match::tones`）。存储格式见 `dictionary/mod.rs`（五音节以内压进 `Slot` 填充位，更长的进 `TSPL` / `TONE` 两节）。
   `[general] show_tones` 时拼音行按高亮候选标调（`Engine::toned_syllables`，帧里另给 `Frame::window_preedit`，应用里的 marked text 不变）；注音、九宫格不标，Linux 还没接。
@@ -75,6 +76,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 **中英混输**（`engine/query/english_mix/`、`extras.rs`）
 
+- `engine/commit/mixed.rs` 把相邻点选的短中文词与英文候选、完整选中的中英整句写入 `user-choices.tsv`，键为 `~mix:` 加全拼字母或九键数字。Android 英文直输选择时只核对光标前的当前词和刚选的中文词。组合查询按完整键直查一行，遵守私密输入、学习、英文候选、手动排序和屏蔽。`LastCommit` 记住实际写入的键，核实整段九键重选时撤回。删除和恢复复用输入习惯管理。
 - 英文词位置：`[general] chinese_first`（缺省关，回放定的）关着时拼音不像话的输入英文排第一，开着时排第二；`english_in_chinese = false` 时英文既不进候选也不参与句尾分词（#766）。
   条数与位次：`english_max_in_chinese`（1–4）、`english_min_position`（1–9）。
 - 九键的 `has_natural_pinyin_prefix` 检查末音节之前是否有至少两键的完整拼音路径。满足时，保留英文备选并优先展示中文。
@@ -154,6 +156,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 异步预测按请求序号存待处理状态：组句请求与翻译请求各只留最新一条，旧请求与清空输入后的结果丢弃。
 - `raw_preedit()` 只读返回未上屏组合与字节光标，与 `take_raw()` 共用文本生成，不查候选、不学习、不记日志。
 - 离线听写上屏前由 `voice::DictationOptions::format` 在本地处理最终文本。模型标点优先，短长停顿提示仅用于补缺，预览、普通按键、粘贴和云端识别都不经过这一步。先识别年月日和钟点，再处理金额、小数、百分比和带单位的数字。日期关闭时保留匹配到的整段，避免数字转换单独改写年份。
+- `voice::correct_personal_dictation` 在原校对流程中先保护自造词，再按人名或术语提示匹配单个同音同调字，多解时跳过。`FrequencyLearner::dictation_words` 只读已确认的短词，排除观察期词与屏蔽词，最多 256 条。Android 主线程读取活动会话快照，离线识别线程只拿不可变内容。无活动会话时由后台读盘。`confirm_dictation_pair` 只在设置页主动确认后合并一对短词，沿用自定义词汇的容量、冲突检查与本地保存路径。
 - `voice::correct_dictation` 只替换匹配的汉字片段，自定义保护词与替换优先。保守档只用词表，标准与增强档用 `score_text_trigram` 比较左右各至多 8 个连续汉字的局部上下文，分差阈值为 3 和 1.5。增强档对不超过 96 字的文本另查同音同调的三、四字词，分差至少 9 且领先次选至少 3。每段最多比较 16 次，超过 8192 字节原样返回。随包模型回归用 `cargo run -p qingjian-android --example dictation`。
 - 语音：结果一律经 `Engine::commit_voice` 上屏（转繁体、记历史与输入日志，不记词频）；系统识别器与 Android 离线语音 SDK 留在平台壳里，音频不交给云端识别器。滑行：`SwipeDecoder` 解出的字母由壳像点按一样逐个送进组句。两者设计见 `docs/design/voice-and-swipe.md`。
 - 剪贴板与手机端用到的纯文字工具：`sentence::text_pieces`（拆词，拼起来正好是原文）、`paste::Paste::detect`（先用 `otp::detect` 识别验证码并标记上下文，再识别手机号、常见运单号、链接和文字）、`email::email_completions`、`calculation::calculation_completions`、
@@ -168,7 +171,7 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 
 用户侧落盘。各表的格式、上限与常数依据在各自类型的 `///` 里；与排序相关的常数（`CHOICE_TIERS`、`WORDS_BEFORE_ALL_SINGLE_CHARS`、`USER_WORDS_BEFORE_SINGLES` 等）在 core 的 `ranking/`、`engine/query/phonetic/` 与 `engine/choice/`。
 
-- `FrequencyLearner` 的各张表：`user.tsv`（选择次数）、`user-choices.tsv`（按输入串记的选择）、`user-words.tsv`（用户词，主词库同格式）、`user-english.tsv`（个人英文词）、
+- `FrequencyLearner` 的各张表：`user.tsv`（选择次数）、`user-choices.tsv`（按输入串记的选择）、`user-words.tsv`（用户词，前三列与主词库同格式）、`user-english.tsv`（个人英文词）、
   `user-typos.tsv`（个人敲错表）、`user-ngram.tsv`（个人二元 + 三元，整句与词级排序里与静态模型插值）、`user-demoted.tsv`（右键降权，私密与关学习时照记）、`learning/user-code-words.tsv`（形码自造词，按方案分）。
 - 选择记忆的泛化在**记录侧**做：除字面键外在读音键上另记一份（双拼、简拼选的，全拼再打也认账），单字母简拼不泛化；查询只看字面键，短串不带走长串下的选择。
   全拼选多音节词时另按简拼记一份（键 `^` + 各音节首字母），排序里比真在那串键下选的轻得多，中英文谁在前也不看它。
@@ -181,12 +184,17 @@ CLAUDE.md 只保留目录地图与规则，这里按 crate / app / tool 记读�
 - 删除整句（`Engine::forget`）清选择记录与用户词，短整句再用 `forget_pair` 删相邻两词的转移；退格撤回（`apply_retraction`）在新选候选的读音键与刚删那次的键串一致时也触发（手误打成 `zuoshangjao` 纠回再选）。
 - 没接选词模型时的单字调序在 `engine/choice/context.rs`：按上文、个人接续、位置先验与最近纠正（`RecentPicks`，只记没要首选、挑了别的单字的那次，只在内存）重排前一页单字。
   章句是词级模型，高频双字词合成了一个词，单字上文时补算 `ln P(prev+c) − ln P(prev)`（`好` 后 `ba` 出 吧）。逐字新用户回放脚本是 `eval-dev/scripts/synth_char_user.py`。
+- 九键查词由 `nine_key/bucket.rs` 分开收集常规词和首音节单字。小集合直接送精排，达到分批阈值后保留入选项及其预选键，只给后续命中算新键。分批截断的时点和同分项顺序会影响首屏，回归用例同时比较两桶的顺序。
+- 九键词级排序见 `engine/query/nine_key/rank.rs`。完整读音累计选过两次的补充词按主词库同档比较，手动定音仍限制候选。句首无上文、纯数字、无精确单字歧义时，对没有对应选择记忆的完整主词加 `min(2, 0.2 × ln(1 + 词频))`。简拼和模糊音不受这项加分影响。
+- 九键整句在同一次搜索中取分差不超过 4 的最多 7 条末尾备选和 5 条句中拼接路径。纯数字且读音完整时，至少四音节才扩展，有可用前文时降至三音节。`phrases.rs` 只允许同音节数的整句争首位，原首选已学过则保留。相同首词的句尾增益上限为 1.5。局部搭配限连续一到两个字的差异，`collocation.rs` 对隔着量词、助词的组合检查合并词与二元转移，和前文衔接分取最大值，最高 2.4。备选按句尾概率差的一半调整，范围为 -3 到 1.5。
+- `nine_key/context.rs` 对前一个词及合并的前两词分别核对搭配。合并相对分开解释的对数概率增益取 0.6 倍，最高 4.5，组句首词总调整限制在 -1 到 2，跨上屏的首字接第二词最多补 1.25。模型未收录的双字补充词，两次转移相对句首的增益都至少 1.5 且句尾得分高于 -2.5 时，最多提一条到词列表第三位，保留用户已选读音的优先级。
 - 九键「整句」调用 `nine_key::repair::alternatives`，按原数字串查完整音节路径。轻量语言模型和一元词频复用词库、分开缓存，各取最多五条，交替选取并过滤屏蔽词。Android 在字形转换、去重及排除普通候选后展示最多三条，按需查询，不参与原首选排序。
 - 九键局部换字用 `nine_key::repair::editable_alternatives` 复用整句模型路径。首选输出和完整路径逐字对齐后，按每个位置原键码查同码单字，按词频去重取最多 64 个，再用 `score_text_trigram` 给替换后的完整句子排序。过滤原字、屏蔽词、重复字形及繁体转换连带改变其他位置的结果，每个位置最多五条。连续换字复用首选各位置的列表，确认时再检查合并后的整句及字形。用户明确选中同码整句或确认换字时，能完整回拼原键串的 2 到 8 字句沿用用户词与选择记录，长度上限与九键词级搜索的 MAX_WORD_SYLLABLES 一致。预览和取消不写入，私密输入和禁学仍由 MutedLearner 控制。
 - 智能剪贴板在验证码优先的前提下识别单份中文收件信息，支持带标签或按姓名、手机号、地址分隔的格式。提示阶段只返回 Delivery 类别，点击时用 Paste::delivery_field 返回一个字段。
 - 九键手动纠错在 `nine_key/repair.rs`。对 2 到 48 位纯九键码尝试补一个键、撤销一次连按、替换一个共边邻键或交换一对相邻的不同键，只保留能完整回拼的整句路径。一次查询共用 SpanCache，逐个变体检查取消。保留漏按与连按原有的三条，邻键、换序和其他完整路径按分数去重补足六条，原首项留在前两位。只在用户选中后通过 `Engine::accept_repair` 记录本地整句。
 - 拼音查询在 `engine/query/phonetic/` 按解析、查词、排序拆分。大前缀流式查词按预选键分批裁剪，保留受保护条目后再增加下一轮的压缩阈值。九宫格在 `engine/query/nine_key/collector.rs` 分开收集普通词和首音节单字，复用预选缓冲区。
 - 九宫格 / 十四键的模糊音与中英混输在 `engine/query/nine_key/{fuzzy,english}.rs`：模糊音按键盘增量建表，拼音行与上屏消耗沿 DAG 对齐，保证模糊音节长度与键数不等时（`94` 对 `zhi`）精确消耗输入键。
+- `user-words.tsv` 前三列不变，第四列 `auto` 仅用于尚未确认的自动合成词。初始词频 20，衰减半衰期上限 14 天，按读音加分不含首次自动合成。含首次在内累计三次使用后按普通词处理（词频 100），撤回第三次会回到自动词。三列旧词按普通词加载。设置页删除和撤销会保留来源。
 - 时间衰减（`frequency_learner/decay.rs`）只用在排序权重上，记录本身冷了一年（`COLD_DAYS`）才清；最近使用日记在 `*-days.tsv` 侧车里，主表保持旧格式，旧版本读到新文件不丢数据。`--tune decay-days=` 可覆盖半衰期。
 - `InputLog`（`input-log.jsonl`，`[general] input_log` 缺省开，只写本机）：每次上屏一行，给离线回放评测与个人模型用。
 - `UsageStats`（`usage-hourly.tsv`）：每次上屏当场追加一行，读时同一时段相加，行数多了才整理重写；0.2.2 以前的 `usage.tsv` 照读不写，降级回老版本两份不冲突。
@@ -558,6 +566,24 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 
 `apps/android/core/src/jni/update.rs` 用 `ring` 验证独立版的 Ed25519 签名，公钥来自 `apps/android/scripts/update-public.pem`。清单上限 16 KiB，分离签名是 64 字节原始数据。详见[独立版在线更新](android.md#独立版在线更新)。
 
+## apps/android 选词与发送手势
+
+`CandidatePress` 记录按下时的候选下标，候选更新后旧触点失效。`pollPrediction` 会改变引擎候选顺序，必须在调用前判断触摸锁和面板状态。继续编辑后重新调度。
+
+`hold_send_newline` 默认关闭，仅在非组句的 `IME_ACTION_SEND` 输入框生效。按住 400 ms 后松手只提交换行，移出按键或切换输入框取消。
+
+## apps/android 输入习惯
+
+九键的 `LastWord` 只跟踪同一输入连接中刚上屏的完整词。退格要核对光标移动和剩余前缀，长按重输要核对并成功删除原文。联想刷新保留最后一份未标记的上屏记录，下一次同码、等长且选词不同才退回该笔学习。换输入框、取消或删空拼音使重选失效。
+
+`Session::select` 用实际显示的首选调用 `Engine::commit_alternative`。同一输入链里，同一完整读音的已学首选再次被同一个等长多字词替代时，仅将该读音下原首选的次数减半。`LastCommit` 记录实际扣除量，撤回时补回。手动调序、联系人、重选、私密或关闭学习等情况跳过。
+
+九键普通候选从同一张词图回溯整句备选，连续输入使用 `chain.context()` 核对最近两个词的搭配。Android 在未组句时复用补全已读取的光标前文本，仅传末尾最多 24 个 UTF-16 码元给 `verify_nine_context` 做后缀核对。选区非空、文本清空或前文不符时清除接续关系。核对内容不参与学习，不写入文件。
+
+在仓库根目录运行 `cargo run -p qingjian-android --release --example nine_lab -- --ranking` 逐键回放 Android 样例。换用 `--context` 可对照相同按键在空白输入框和指定前文后的排序，样例中的空格分隔依次上屏的词。两种模式可另加 `--holdout`，分别只跑 `holdout.tsv` 和 `contrast.tsv`，与开发样例分开统计。`--words` 抽取主词库高频词，`--learned` 用不同键码模拟对补充词的两次选择记录，均使用本地生成的词库和临时数据。
+
+候选条和展开面板共用 `CandidateMenu`。按方案和输入码保存置顶、降权，`candidate-priorities.json` 的 `blocked` 行用 -2 表示精确屏蔽。备份恢复校验区分这两类值。设置页在主线程串行访问活动会话，没有会话时才读写本机词表。单笔撤销只保存在当前页面内存中，恢复前核对排序值，避免覆盖后来的选择。
+
 ## apps/android 英文输入
 
 英文键盘直接写入应用，`Engine::english_completions` 复用英文词表的补全与纠错，原拼写排首位并按大小写精确去重。`Session::suggest_english` 返回空预编辑文本，普通退格和回车直接交给应用。`EnglishInput` 在选词时校验光标前单词与选区，应用清空后不回写旧单词。
@@ -569,6 +595,14 @@ Core 的 Engine::set_translation_predictor 与 translation_enabled 将显式选�
 ## apps/android 工具栏
 
 `ToolbarLayout` 根据两端按钮之间的距离计算工具栏可见数量，横屏时先预留布局和悬浮按钮的位置。绘制、点击和横滑共用这套间距，见 [Android 工具栏](android.md)。
+
+Android 候选条、展开面板和横屏分栏共用 `candidateLabel`。普通候选条只在词进入视口时计算标签，换帧清空缓存，横滑和重绘时复用。字母、数字和汉字交界处的细间隙仅用于测量和绘制，差异着色按原文 UTF-16 下标换算，上屏与学习使用原候选。横屏常用语直接提交原文。
+
+Android 个人备份沿用 `qingjian-v1.dat`。保存离线听写偏好时改用 `qingjian-v2.dat`，在键盘偏好之后追加单独的白名单，排除语音路由、密钥、模型和个人词库授权。`BackupPart` 划定文件所属类别。`RestorePlan` 只展示已校验且实际存在的类别，确认时再核对暂存文件清单和长度，等引擎装配和旧句柄销毁完成后再替换选中的类别。`RestoreCache` 管理可丢弃的预览，启动时跳过活动目录和旧版可能残留的原件。
+
+`RestoreJournal` 在 `noBackupFilesDir` 写入并回读带校验值的清单，记录新增文件名和所选偏好的原值。清单改名为 `pending` 后才移动原件，所有替换和偏好同步写入都成功后删除清单作为提交点。写入失败立即回滚，进程中断则在下次启动、加载偏好和引擎前回滚。仅删除原先不存在的文件，逐个移回原件，重复回滚不会删除已移回的文件。清单损坏或回滚失败时保留现场，暂停引擎装配与再次恢复。
+
+听写面板从首帧开始计时，按音量回调刷新。离线录音和解码见 [Android 语音输入](android.md)。个人词表快照在主线程排队，后台解码仅在最终校对前等待结果。流式预览只保留当前会话的文字，私密、直输和内部编辑器不在面板绘制原文。`VoiceUndo` 仅在同一输入连接、光标位置和文本匹配时恢复。X-ASR 的音节间空格按 Unicode 码点判断。
 
 Android 本地语音由 sherpa-onnx 运行内置轻量 CTC 或按需安装的 X-ASR、SenseVoice，麦克风首帧触发就绪提示，模型空闲 20 秒释放。空格声纹跟随 `voice_hold_space`，`VoicePads` 统一听写按钮的弧线与手势判定，见 [Android 语音输入](android.md#语音输入)。
 

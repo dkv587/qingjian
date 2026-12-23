@@ -26,6 +26,7 @@ class KeyPainter(
     private val mist: Boolean,
 ) {
     var composing = false
+    var holdingSend = false
     var voiceHoldSpace = false
     var voiceFinish = false
     private val finishLabel = context.getString(R.string.voice_finish_now)
@@ -232,6 +233,7 @@ class KeyPainter(
         is Key.Language -> if (mist && nineKey && chinese) pinyin else languageLabel
         is Key.Digit -> if (key.symbolsWhenIdle && !composing) "@#" else key.label
         is Key.Enter -> when {
+            holdingSend -> newline
             mist && composing -> confirm
             mist -> enterLabel ?: newline
             else -> enterLabel.orEmpty()

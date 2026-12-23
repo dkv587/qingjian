@@ -2,7 +2,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use qingjian_core::voice::correct_dictation;
+use qingjian_core::voice::{correct_dictation, correct_personal_dictation};
 use qingjian_lm::LanguageModelFiles;
 
 fn main() {
@@ -36,6 +36,17 @@ fn main() {
         ),
     ];
     let model = files.load().unwrap();
+    for (input, expected) in [
+        ("请打开清简云。", "请打开青简云。"),
+        ("请联系张凝。", "请联系张宁。"),
+        ("张凝在工作。", "张凝在工作。"),
+        ("请打开青简云。", "请打开青简云。"),
+    ] {
+        assert_eq!(
+            correct_personal_dictation(input, 2, "", "张宁\n青简云", model.as_ref()),
+            expected,
+        );
+    }
     for (input, expected) in [
         ("计算鸡", "计算机"),
         ("我要买个充电气", "我要买个充电器"),

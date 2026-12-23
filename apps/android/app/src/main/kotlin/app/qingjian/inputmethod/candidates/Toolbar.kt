@@ -35,6 +35,8 @@ class Toolbar(
     private val cardRect = RectF()
     private val noticeText = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val undoLabel = context.getString(R.string.undo_clear)
+    private val revert = context.getString(R.string.voice_revert)
+    private val corrected = context.getString(R.string.voice_change_done)
     private val undoBounds = RectF()
 
     /** 中间那排滑过去的距离（像素）。 */
@@ -94,6 +96,30 @@ class Toolbar(
         canvas.drawText(shown, left, cy - (noticeText.descent() + noticeText.ascent()) / 2, noticeText)
         stroke.color = palette.gloss
         PanelIcons.draw(canvas, Icon.CHEVRON, viewWidth - 26 * density, cy, 20 * density, stroke)
+    }
+
+    /** 与普通提示一样整行可点。窄屏放不下完整对照时保留撤销操作。 */
+    fun drawCorrection(canvas: Canvas, viewWidth: Int, change: String) {
+        drawCard(canvas, viewWidth)
+        val cy = barHeight / 2f
+        noticeText.textSize = minOf(14f * density, barHeight * 0.29f)
+        val baseline = cy - (noticeText.descent() + noticeText.ascent()) / 2
+        val left = 18f * density
+        val right = viewWidth - 14f * density
+        val button = minOf(noticeText.measureText(revert) + 24f * density, (right - left).coerceAtLeast(1f))
+        val room = right - button - left - 8f * density
+        if (room > 0) {
+            noticeText.color = palette.text
+            val label = if (noticeText.measureText(change) <= room) change else corrected
+            val shown = TextUtils.ellipsize(label, noticeText, room, TextUtils.TruncateAt.END)
+            canvas.drawText(shown.toString(), left, baseline, noticeText)
+        }
+        val radius = minOf(16f * density, (barHeight - 14f * density) / 2)
+        card.color = palette.brand
+        canvas.drawRoundRect(right - button, cy - radius, right, cy + radius, radius, radius, card)
+        noticeText.color = palette.onBrand
+        val action = TextUtils.ellipsize(revert, noticeText, button, TextUtils.TruncateAt.END).toString()
+        canvas.drawText(action, right - (button + noticeText.measureText(action)) / 2, baseline, noticeText)
     }
 
     /** 按钮在工具栏中间，点按范围在上下各多留一点。 */

@@ -1,3 +1,5 @@
+//! 个人备份的压缩和解包校验。包含离线听写偏好时使用第二版清单。
+
 package app.qingjian.inputmethod.settings.backup
 
 import java.io.DataInputStream
@@ -14,16 +16,14 @@ import java.util.zip.ZipOutputStream
 internal object BackupArchive {
     private const val INDEX = "qingjian-v1.dat"
     private const val MB = 1024L * 1024L
-    private val files = setOf(
-        "user.tsv", "user-days.tsv", "user-words.tsv", "user-code-words.tsv", "user-choices.tsv",
-        "user-ngram.tsv", "user-demoted.tsv", "user-english.tsv", "user-english-days.tsv",
-        "user-typos.tsv", "user-typos-days.tsv", "user-vocab.tsv", "vocab-log.tsv",
-        "panel-usage.tsv", "usage.tsv", "usage-hourly.tsv", "phrases.json", "candidate-priorities.json",
-    )
-    private val glossary = Regex("user-glossary-[a-zA-Z0-9-]{1,16}\\.tsv")
-    private fun allowed(name: String) = name in files || glossary.matches(name)
+    private const val VOICE_INDEX = "qingjian-v2.dat"
 
-    private fun personal(dir: File) = requireNotNull(dir.listFiles()).filter { allowed(it.name) && it.isFile }
+    /** 屏蔽词和按码调序共用文件，互相不能混用。 */
+    fun validPriority(scope: String, value: Any): Boolean =
+        if (scope == "blocked") value == -2 else value == -1 || value == 1
+
+    fun personal(dir: File, parts: Set<BackupPart> = BackupPart.entries.toSet()) =
+        requireNotNull(dir.listFiles()).filter { it.isFile && BackupPart.of(it.name) in parts }
 
     private fun copy(input: InputStream, output: OutputStream, limit: Long): Long {
         val buffer = ByteArray(16384)
@@ -40,7 +40,8 @@ internal object BackupArchive {
         return crc.value
     }
 
-    fun write(output: OutputStream, user: File, settings: Map<String, *>) {
+    fun write(output: OutputStream, user: File, settings: Map<String, *>, voice: Map<String, *> = emptyMap<String, Any>()) {
+        val withVoice = BackupSettings.voice.contains(voice)
         ZipOutputStream(output.buffered()).use { zip ->
             val data = personal(user)
             require(data.size <= 64)
@@ -53,37 +54,41 @@ internal object BackupArchive {
                 remaining -= entry.size
                 entry
             }
-            zip.putNextEntry(ZipEntry(INDEX))
+            zip.putNextEntry(ZipEntry(if (withVoice) VOICE_INDEX else INDEX))
             DataOutputStream(zip).apply {
-                writeUTF("qingjian-personal-1")
+                writeUTF(if (withVoice) "qingjian-personal-2" else "qingjian-personal-1")
                 writeInt(entries.size)
                 for (entry in entries) {
                     writeUTF(entry.name)
                     writeLong(entry.crc)
                 }
-                BackupSettings.write(this, settings)
+                BackupSettings.keyboard.write(this, settings)
+                if (withVoice) BackupSettings.voice.write(this, voice)
             }
             zip.closeEntry()
         }
     }
 
     /** 在独立临时目录校验完整目录、清单和每项 CRC，绝不直接解压到 user。 */
-    fun read(input: InputStream, stage: File): Map<String, Any> {
+    fun read(input: InputStream, stage: File): RestorePlan {
         val archive = File(stage, "incoming.zip")
         archive.outputStream().use { copy(input, it, 130 * MB) }
         return ZipFile(archive).use { zip ->
             require(zip.size() in 1..65)
-            val index = requireNotNull(zip.getEntry(INDEX))
+            val withVoice = zip.getEntry(VOICE_INDEX) != null
+            val index = requireNotNull(zip.getEntry(if (withVoice) VOICE_INDEX else INDEX))
             require(index.size in 1..MB)
             val bytes = java.io.ByteArrayOutputStream()
             require(zip.getInputStream(index).use { copy(it, bytes, MB) } == index.crc)
             val manifest = DataInputStream(bytes.toByteArray().inputStream())
-            require(manifest.readUTF() == "qingjian-personal-1")
+            val version = if (withVoice) "qingjian-personal-2" else "qingjian-personal-1"
+            require(manifest.readUTF() == version)
+            val files = mutableMapOf<String, Long>()
             require(manifest.readInt() == zip.size() - 1)
             var remaining = 128 * MB
             repeat(zip.size() - 1) {
                 val name = manifest.readUTF()
-                require(allowed(name))
+                require(BackupPart.of(name) != null)
                 val entry = requireNotNull(zip.getEntry(name))
                 require(entry.crc == manifest.readLong() && entry.size in 0..minOf(32 * MB, remaining))
                 val target = File(stage, name)
@@ -93,28 +98,12 @@ internal object BackupArchive {
                 }
                 require(target.length() == entry.size && crc == entry.crc)
                 remaining -= entry.size
+                files[name] = entry.size
             }
-            BackupSettings.read(manifest).also { require(manifest.read() == -1) }
-        }
-    }
-
-    /** 仅在引擎卸载期间做同一文件系统上的改名。写设置失败也回滚文件。 */
-    fun replace(user: File, stage: File, save: () -> Unit) {
-        val rollback = File(stage, "previous")
-        check(rollback.mkdir())
-        val moved = mutableListOf<File>()
-        try {
-            for (file in personal(user)) check(file.renameTo(File(rollback, file.name)))
-            for (file in personal(stage)) {
-                val target = File(user, file.name)
-                check(file.renameTo(target))
-                moved += target
-            }
-            save()
-        } catch (failure: Exception) {
-            moved.forEach { it.delete() }
-            for (file in personal(rollback)) check(file.renameTo(File(user, file.name)))
-            throw failure
+            val keyboard = BackupSettings.keyboard.read(manifest)
+            val voice = if (withVoice) BackupSettings.voice.read(manifest) else emptyMap()
+            require(manifest.read() == -1)
+            RestorePlan(keyboard, voice, files)
         }
     }
 }

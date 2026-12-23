@@ -48,6 +48,7 @@ data class Settings(
     /** 在删除键上往上一划清掉光标前的全部文字（缺省开），候选条上给「撤销」。 */
     val flickClear: Boolean,
     val dragDelete: Boolean,
+    val holdSendNewline: Boolean,
     val quickMarks: String,
     /** 按住空格左右滑逐字挪光标（缺省开）；关了空格上横滑不响应。 */
     val spaceCursor: Boolean,
@@ -123,6 +124,7 @@ data class Settings(
         const val KEY_SPACE_CURSOR = "space_cursor"
         const val KEY_QUICK_MARKS = "quick_marks"
         const val KEY_DRAG_DELETE = "drag_delete"
+        const val KEY_HOLD_SEND_NEWLINE = "hold_send_newline"
         const val KEY_FLICK_CLEAR = "flick_clear"
         const val KEY_ARRANGEMENT = "arrangement"
         const val KEY_SHUANGPIN = "shuangpin_scheme"
@@ -226,6 +228,7 @@ data class Settings(
                 quickMarks = KeyboardLayout.normalizeMarks(prefs.getString(KEY_QUICK_MARKS, null).orEmpty())
                     ?: KeyboardLayout.DEFAULT_MARKS,
                 dragDelete = prefs.getBoolean(KEY_DRAG_DELETE, true),
+                holdSendNewline = prefs.getBoolean(KEY_HOLD_SEND_NEWLINE, false),
                 flickClear = prefs.getBoolean(KEY_FLICK_CLEAR, true),
                 spaceCursor = prefs.getBoolean(KEY_SPACE_CURSOR, true),
                 arrangement = Arrangement.entries.firstOrNull { it.name == prefs.getString(KEY_ARRANGEMENT, null) }

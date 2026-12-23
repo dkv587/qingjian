@@ -46,7 +46,9 @@ impl Session {
             return None;
         }
         let local = &self.candidates.items;
-        let fresh = |text: &str| !local.iter().any(|candidate| candidate.text == text);
+        let fresh = |text: &str| {
+            !self.priorities.blocked(text) && !local.iter().any(|candidate| candidate.text == text)
+        };
         let sentence = prediction
             .sentence
             .filter(|text| !text.is_empty() && fresh(text) && self.sentence_at.is_none());

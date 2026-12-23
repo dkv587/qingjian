@@ -43,6 +43,7 @@ class CandidateBarView(
         fun onSelectTranslation(index: Int, sense: Int)
 
         /** 长按气泡里选了「删除」：删第 [index] 个候选（用户词、学习记录）。 */
+        fun onBlock(index: Int)
         fun onForget(index: Int)
         fun onPriority(index: Int, value: Int)
 
@@ -82,7 +83,8 @@ class CandidateBarView(
             onToolbarStateChanged?.invoke()
         }
 
-    private val popup = CandidateMenu(this, palette)
+    private var popup = CandidateMenu(this, palette)
+    private var blockItem = -1
 
     private val divider = Paint().apply {
         color = palette.faint
@@ -112,6 +114,13 @@ class CandidateBarView(
 
     /** 工具栏位置上的一句提示与点它要做的事；null 是没有提示。几秒后、出候选或点过就收起。 */
     private var notice: Pair<String, () -> Unit>? = null
+    private var voiceUndo = false
+
+    internal fun showVoiceUndo(change: String?, restore: () -> Unit) {
+        showNotice(change ?: context.getString(R.string.voice_change_done), restore)
+        voiceUndo = true
+    }
+
     private var deleteAt: Int? = null
 
     internal fun showDeleteUndo(cursor: Int, restore: () -> Unit) {
@@ -126,6 +135,7 @@ class CandidateBarView(
     private val clearNotice = Runnable {
         deleteAt = null
         notice = null
+        voiceUndo = false
         invalidate()
         onToolbarStateChanged?.invoke()
     }
@@ -161,6 +171,7 @@ class CandidateBarView(
 
     /** 气泡对着的候选下标；气泡开着时高亮跟到它上面。 */
     private var popupIndex = -1
+    internal val press = CandidatePress()
     private var defaultHighlight = -1
 
     /** 气泡里「删除」那一项的下标；这个候选删不了时为 -1。 */
@@ -211,7 +222,7 @@ class CandidateBarView(
         override fun onLongPress(e: MotionEvent) = openTranslations(e)
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-            tap(e.x, e.y)
+            if (!press.stale) tap(e.x, e.y)
             return true
         }
     })
@@ -222,6 +233,7 @@ class CandidateBarView(
 
     /** 拼音行右侧的提示（删候选的结果）由渲染器从 Rust 那边的帧里取，这里只要拼音和候选。 */
     fun show(preedit: String, candidates: List<Candidate>, highlight: Int) {
+        press.nextFrame()
         defaultHighlight = highlight
         closePopup()
         if (preedit.isNotEmpty() || candidates.isNotEmpty()) clearNotice.run()
@@ -236,6 +248,7 @@ class CandidateBarView(
     /** 在工具栏的位置放一句提示 [message]，点它执行 [action]（打开对应的设置页）。 */
     fun showNotice(message: String, action: () -> Unit) {
         deleteAt = null
+        voiceUndo = false
         notice = message to action
         removeCallbacks(clearNotice)
         postDelayed(clearNotice, NOTICE_MS)
@@ -295,6 +308,7 @@ class CandidateBarView(
         resizing -> resizeHandle.draw(canvas, width)
         deleteAt != null && notice != null -> toolbar.draw(canvas, width, undo = true, label = notice!!.first)
         undoShown -> toolbar.draw(canvas, width, undo = true)
+        (strip.isEmpty || sideSuggestions) && voiceUndo -> toolbar.drawCorrection(canvas, width, notice!!.first)
         (strip.isEmpty || sideSuggestions) && notice != null -> toolbar.drawNotice(canvas, width, notice!!.first)
         strip.isEmpty || sideSuggestions -> toolbar.draw(canvas, width, showTools = !toolsReplaced)
         else -> drawCandidates(canvas)
@@ -315,6 +329,8 @@ class CandidateBarView(
         else -> {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 onPreedit = !strip.isEmpty && caretAt(event.x, event.y) >= 0
+                val onCandidate = !strip.isEmpty && !sideOnly && !onPreedit && event.x < stripWidth
+                press.begin(if (onCandidate) strip.indexAt(event.x + scrollX) else -1, !strip.isEmpty && !onPreedit)
                 dragCaret = -1
                 // 长按一触发 GestureDetector 就不再给拖动；按在拼音行上先停一停再拖也要跟
                 gestures.setIsLongpressEnabled(!onPreedit)
@@ -371,6 +387,10 @@ class CandidateBarView(
             }
             return
         }
+        if (press.index >= 0) {
+            listener.onSelect(press.index)
+            return
+        }
         if (x >= stripWidth) {
             when (action) {
                 StripAction.DISMISS -> listener.clearComposition()
@@ -386,10 +406,7 @@ class CandidateBarView(
             return
         }
         if (sideOnly && strip.hasPreedit) return
-        if (!strip.isEmpty && !sideSuggestions) {
-            strip.indexAt(x + scrollX).takeIf { it >= 0 }?.let(listener::onSelect)
-            return
-        }
+        if (!strip.isEmpty && !sideSuggestions) return
         notice?.let { (_, action) ->
             clearNotice.run()
             action()
@@ -408,13 +425,16 @@ class CandidateBarView(
     /** 长按后向下滑入译词或排序操作，直接松开不改变排序。 */
     private fun openTranslations(event: MotionEvent) {
         if (sideOnly || event.x >= stripWidth) return
-        openChoices(strip.indexAt(event.x + scrollX), event.rawX)
+        openChoices(press.index, event.rawX)
     }
 
-    internal fun openChoices(index: Int, screenX: Float) {
+    internal fun openChoices(index: Int, screenX: Float, grid: View? = null, y: Float? = null) {
         val candidate = strip.candidates.getOrNull(index) ?: return
         val senses = candidate.senses
-        if (senses.isEmpty() && !candidate.forgettable && candidate.priority == null) return
+        val manageable = candidate.forgettable && !candidate.contact
+        if (senses.isEmpty() && !manageable) return
+        if (popup.showing) closePopup()
+        if (grid != null) popup = CandidateMenu(grid, palette)
         popupIndex = index
         repaint()
         Haptics.hold(context)
@@ -429,12 +449,16 @@ class CandidateBarView(
             items.add(ChoicePopup.Item(context.getString(pin)))
             items.add(ChoicePopup.Item(context.getString(lower)))
         }
-        forgetItem = if (candidate.forgettable) items.size else -1
-        if (candidate.forgettable) {
+        blockItem = -1
+        forgetItem = -1
+        if (manageable) {
+            blockItem = items.size
+            items.add(ChoicePopup.Item(context.getString(R.string.habit_block)))
+            forgetItem = items.size
             val note = if (priority == null) context.getString(R.string.candidate_forget_note) else ""
             items.add(ChoicePopup.Item(context.getString(if (priority == null) R.string.candidate_forget else R.string.menu_forget), note))
         }
-        popup.show(items, actionStart, screenX)
+        popup.show(items, actionStart, screenX, y)
     }
 
     internal val choicesOpen get() = popup.showing
@@ -445,9 +469,11 @@ class CandidateBarView(
 
             MotionEvent.ACTION_UP -> {
                 val index = popupIndex
+                val block = blockItem
                 val forget = forgetItem
                 closePopup()?.let { item ->
                     when {
+                        item == block -> listener.onBlock(index)
                         item == forget -> listener.onForget(index)
                         item < actionStart -> listener.onSelectTranslation(index, item)
                         item == actionStart -> listener.onPriority(index, if (priority == 1) 0 else 1)
@@ -461,8 +487,9 @@ class CandidateBarView(
         return true
     }
 
-    private fun closePopup(): Int? {
+    internal fun closePopup(): Int? {
         val sense = if (popup.showing) popup.finish() else null
+        if (popup.gridMenu) popup = CandidateMenu(this, palette)
         val moved = popupIndex >= 0 && popupIndex != defaultHighlight
         popupIndex = -1
         if (moved) repaint()

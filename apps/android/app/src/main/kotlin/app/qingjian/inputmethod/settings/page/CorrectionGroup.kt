@@ -1,4 +1,4 @@
-//! 本地听写的纠错设置和试用。试用只展示校对前后对照，不保存试用的句子。
+//! 本地听写的纠错设置和试用。只保存用户明确确认的短词替换。
 
 package app.qingjian.inputmethod.settings.page
 
@@ -24,7 +24,7 @@ internal fun correctionGroup(activity: Activity, ui: SettingsWidgets, rebuild: (
     fun editWords(current: String) {
         Sheet.text(
             this, ui, getString(R.string.voice_terms), getString(R.string.voice_terms_help), current,
-            getString(R.string.voice_terms_hint), InputType.TYPE_CLASS_TEXT,
+            getString(R.string.voice_terms_hint), InputType.TYPE_CLASS_TEXT, privateInput = true,
         ) { value ->
             if (Native.validDictationVocabulary(value)) {
                 prefs.edit().putString(DictationCorrection.WORDS, value).apply()
@@ -32,6 +32,22 @@ internal fun correctionGroup(activity: Activity, ui: SettingsWidgets, rebuild: (
             } else {
                 editWords(value)
                 Notice.show(this, ui, getString(R.string.voice_terms_invalid), Notice.Kind.FAIL)
+            }
+        }
+    }
+    fun remember(heard: String, suggested: String) {
+        Sheet.text(
+            this, ui, getString(R.string.voice_remember), getString(R.string.voice_remember_help, heard),
+            suggested.takeUnless { it == heard }.orEmpty(), getString(R.string.voice_expected),
+            InputType.TYPE_CLASS_TEXT, action = getString(R.string.voice_confirm_pair), privateInput = true,
+        ) { intended ->
+            val next = Native.confirmDictationPair(DictationCorrection.words(prefs), heard, intended)
+            if (next == null) {
+                Notice.show(this, ui, getString(R.string.voice_pair_invalid), Notice.Kind.FAIL)
+            } else {
+                prefs.edit().putString(DictationCorrection.WORDS, next).apply()
+                rebuild()
+                Notice.show(this, ui, getString(R.string.voice_pair_saved, heard, intended), Notice.Kind.OK)
             }
         }
     }
@@ -44,17 +60,21 @@ internal fun correctionGroup(activity: Activity, ui: SettingsWidgets, rebuild: (
             prefs.edit().putInt(DictationCorrection.LEVEL, it + 1).apply()
             rebuild()
         },
+        ui.toggle(R.string.voice_personal, R.string.voice_personal_note, DictationCorrection.personal(prefs), enabled) {
+            prefs.edit().putBoolean(DictationCorrection.PERSONAL, it).apply()
+        },
         ui.link(R.string.voice_terms, null, R.string.voice_terms_note, enabled) { editWords(words) },
         ui.link(R.string.voice_try, null, R.string.voice_try_note, enabled) {
+            val personal = DictationCorrection.snapshot(applicationContext)
             Sheet.text(
                 this, ui, getString(R.string.voice_try), null, getString(R.string.voice_example), null,
-                InputType.TYPE_CLASS_TEXT, action = getString(R.string.voice_check),
+                InputType.TYPE_CLASS_TEXT, action = getString(R.string.voice_check), privateInput = true,
             ) { sample ->
                 if (sample.isBlank()) return@text
                 thread(name = "qingjian-proofread") {
                     val result = runCatching {
                         BundledData.ensure(applicationContext)
-                        DictationCorrection.apply(applicationContext, sample)
+                        DictationCorrection.apply(applicationContext, sample, personal)
                     }.getOrNull()
                     runOnUiThread {
                         if (isFinishing || isDestroyed || !hasWindowFocus()) return@runOnUiThread
@@ -62,7 +82,14 @@ internal fun correctionGroup(activity: Activity, ui: SettingsWidgets, rebuild: (
                             Notice.show(this, ui, getString(R.string.voice_check_failed), Notice.Kind.FAIL)
                         } else {
                             val title = if (result == sample) R.string.voice_unchanged else R.string.voice_result
-                            Sheet.message(this, ui, getString(title), getString(R.string.voice_comparison, sample, result))
+                            val comparison = getString(R.string.voice_comparison, sample, result)
+                            if (Native.eligibleDictationWord(sample)) {
+                                Sheet.actions(
+                                    this, ui, getString(title), comparison, listOf(getString(R.string.voice_remember)),
+                                ) { remember(sample, result) }
+                            } else {
+                                Sheet.message(this, ui, getString(title), comparison)
+                            }
                         }
                     }
                 }

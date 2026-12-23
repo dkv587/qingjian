@@ -1,7 +1,9 @@
 //! 九键离线对照实验。只读仓库生成的词库和合成样本，不写用户目录，不改变产品配置。
 //! 在根目录运行 cargo run -p qingjian-android --example nine_lab。
 mod alternatives;
+mod context;
 mod continuation;
+mod ranking;
 mod repairs;
 mod replace;
 mod touch;
@@ -96,6 +98,15 @@ fn mobile(session: &mut Session, keys: &str) -> Vec<String> {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--context") {
+        return context::run(&mut engine(true, false));
+    }
+    if std::env::args().any(|a| a == "--learned") {
+        return ranking::words(true);
+    }
+    if std::env::args().any(|a| a == "--words") {
+        return ranking::words(false);
+    }
     if std::env::args().any(|a| a == "--touch") {
         return touch::run(&engine(true, false));
     }
@@ -115,7 +126,9 @@ fn main() {
     std::fs::create_dir(&user).unwrap();
     let mut session = android_session(&user);
     let current = engine(true, false);
-    if std::env::args().any(|a| a == "--replace") {
+    if std::env::args().any(|a| a == "--ranking") {
+        ranking::run(&mut session);
+    } else if std::env::args().any(|a| a == "--replace") {
         replace::run(&mut session, &current);
     } else if std::env::args().any(|a| a == "--alternatives") {
         alternatives::run(

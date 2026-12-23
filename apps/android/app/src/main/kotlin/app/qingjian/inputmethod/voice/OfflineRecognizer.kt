@@ -8,8 +8,9 @@ import android.os.Looper
 import app.qingjian.inputmethod.R
 import app.qingjian.inputmethod.core.Native
 import app.qingjian.inputmethod.voice.Microphone.Companion.SAMPLE_RATE
+import java.util.concurrent.FutureTask
 
-internal class OfflineRecognizer(context: Context) : VoiceRecognizer {
+internal class OfflineRecognizer(context: Context, private val allowCorrection: Boolean) : VoiceRecognizer {
     override val available = true
     override val needsMicrophone = true
     private val app = context.applicationContext
@@ -34,15 +35,24 @@ internal class OfflineRecognizer(context: Context) : VoiceRecognizer {
                 }
             },
             onEnd = queue::finish,
+            firstFrameSamples = SAMPLE_RATE / 200,
         )
+        // 学习器只能在主线程取快照。让录音界面和模型先启动，直到最终校对才需要它。
+        val personal = if (allowCorrection) FutureTask {
+            if (queue.cancelled) null else DictationCorrection.snapshot(app)
+        }.also { main.post(it) } else null
         SpeechModels.submit {
             if (queue.cancelled) return@submit
             try {
                 val pack = SpeechPack.selected(app)
                 val raw = if (pack == SpeechPack.SENSE) sentence() else streaming(pack)
-                val formatted = format(raw)
                 if (queue.cancelled) return@submit
-                val text = DictationCorrection.apply(app, formatted)
+                val formatted = format(raw)
+                val text = if (personal != null && formatted.isNotBlank() && !queue.cancelled) {
+                    val snapshot = runCatching { personal.get() }.getOrNull()
+                    if (queue.cancelled) return@submit
+                    DictationCorrection.apply(app, formatted, snapshot)
+                } else formatted
                 if (queue.cancelled) return@submit
                 main.post {
                     val current = this.listener ?: return@post
@@ -96,17 +106,22 @@ internal class OfflineRecognizer(context: Context) : VoiceRecognizer {
             if (light) stream.acceptWaveform(FloatArray(SAMPLE_RATE * 320 / 1000), SAMPLE_RATE)
             var last = ""
             while (!queue.cancelled) {
-                val chunk = queue.take()
+                val chunk = queue.takeWaveform()
                 if (queue.cancelled) break
                 if (chunk == null) {
                     // 补足模型右侧上下文，无须继续采音或等待。
                     stream.acceptWaveform(FloatArray(if (light) SAMPLE_RATE else SAMPLE_RATE * 12 / 10), SAMPLE_RATE)
                     stream.inputFinished()
                 } else {
-                    stream.acceptWaveform(FloatArray(chunk.size) { chunk[it] / 32768f }, SAMPLE_RATE)
+                    stream.acceptWaveform(chunk, SAMPLE_RATE)
                 }
-                if (chunk != null && !recognizer.isReady(stream)) continue
-                while (!queue.cancelled && recognizer.isReady(stream)) recognizer.decode(stream)
+                var decodedFrame = false
+                while (!queue.cancelled && recognizer.isReady(stream)) {
+                    recognizer.decode(stream)
+                    decodedFrame = true
+                }
+                if (queue.cancelled) return ""
+                if (!decodedFrame && chunk != null) continue
                 val result = recognizer.getResult(stream)
                 val raw = result.text.trim()
                 val decoded = if (light) raw else joinTokens(raw)
@@ -130,19 +145,20 @@ internal class OfflineRecognizer(context: Context) : VoiceRecognizer {
     // SenseVoice 按句处理。长录音优先在停顿处分段，单次推理最多 20 秒。
     private fun sentence(): String {
         val recognizer = SpeechModels.sentence(app)
-        val samples = FloatArray(SAMPLE_RATE * 20)
+        if (queue.cancelled) return ""
+        val limit = SAMPLE_RATE * 20
+        val samples = SpeechSamples()
         val output = StringBuilder()
-        var size = 0
         fun flush(pause: Boolean = false) {
-            if (size == 0 || queue.cancelled) return
+            if (samples.size == 0 || queue.cancelled) return
             val stream = recognizer.createStream()
             try {
-                stream.acceptWaveform(samples.copyOf(size), SAMPLE_RATE)
+                stream.acceptWaveform(samples.drain(), SAMPLE_RATE)
                 recognizer.decode(stream)
+                if (queue.cancelled) return
                 val result = recognizer.getResult(stream)
                 output.append(withPauses(result.text.trim(), result.timestamps))
                 if (pause && output.isNotEmpty()) output.append('\t')
-                size = 0
             } finally {
                 stream.release()
             }
@@ -150,11 +166,19 @@ internal class OfflineRecognizer(context: Context) : VoiceRecognizer {
         var quiet = 0
         while (!queue.cancelled) {
             val chunk = queue.take() ?: break
-            if (size + chunk.size > samples.size) flush()
+            if (samples.size + chunk.size > limit) {
+                flush()
+                quiet = 0
+            }
             if (queue.cancelled) return ""
-            for (sample in chunk) samples[size++] = sample / 32768f
+            samples.add(chunk)
+            // 只在接近分段点时检查静音，短句无须在解码线程重复计算整段音量。
+            if (samples.size < SAMPLE_RATE * 12 - SAMPLE_RATE / 3) continue
             quiet = if (Microphone.level(chunk) < 0.12f) quiet + chunk.size else 0
-            if (size >= SAMPLE_RATE * 12 && quiet >= SAMPLE_RATE / 3) flush(pause = true)
+            if (samples.size >= SAMPLE_RATE * 12 && quiet >= SAMPLE_RATE / 3) {
+                flush(pause = true)
+                quiet = 0
+            }
         }
         flush()
         return output.toString()
@@ -162,8 +186,29 @@ internal class OfflineRecognizer(context: Context) : VoiceRecognizer {
 
     companion object {
         // X-ASR 的字元边界带空格，英文单词间的分隔保留。
-        private val boundary = Regex("""(?<=\p{IsHan}) +(?=\p{IsHan})| +(?=[，。！？；：、,.!?:;])|(?<=[，。！？；：、]) +""")
-        internal fun joinTokens(raw: String) = boundary.replace(raw, "")
+        // 部分 Android 的正则引擎不接受汉字脚本别名。直接按码点看空格两侧，兼容扩展汉字。
+        internal fun joinTokens(raw: String): String {
+            if (' ' !in raw) return raw
+            return buildString(raw.length) {
+                var i = 0
+                while (i < raw.length) {
+                    if (raw[i] != ' ') {
+                        append(raw[i++])
+                        continue
+                    }
+                    val start = i
+                    while (i < raw.length && raw[i] == ' ') i++
+                    if (i < raw.length && raw[i] in "，。！？；：、,.!?:;") continue
+                    if (start > 0 && raw[start - 1] in "，。！？；：、") continue
+                    if (start > 0 && i < raw.length &&
+                        Character.UnicodeScript.of(raw.codePointBefore(start)) == Character.UnicodeScript.HAN &&
+                        Character.UnicodeScript.of(raw.codePointAt(i)) == Character.UnicodeScript.HAN
+                    ) continue
+                    append(raw, start, i)
+                }
+            }
+        }
+
         internal fun preview(decoded: String) = decoded.filterNot { it in "，。！？；：、,.!?:;" }
 
         // 英文子词和多字节拆分不一定逐字对应，无法对齐时只保留模型原文。

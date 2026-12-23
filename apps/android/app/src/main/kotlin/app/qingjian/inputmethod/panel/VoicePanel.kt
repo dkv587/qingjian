@@ -10,6 +10,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.SystemClock
+import android.text.TextPaint
+import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.ColorUtils
@@ -19,6 +22,7 @@ import app.qingjian.inputmethod.panel.base.Ink
 import app.qingjian.inputmethod.panel.base.PanelIcons.Icon
 import app.qingjian.inputmethod.panel.base.VoiceIcon
 import app.qingjian.inputmethod.theme.Palette
+import app.qingjian.inputmethod.voice.VoiceFeedback
 import kotlin.math.abs
 
 @SuppressLint("ViewConstructor")
@@ -68,8 +72,8 @@ class VoicePanel(
         context.getString(R.string.voice_release_done)
     } else context.getString(R.string.voice_release_action, actionLabel)
     private val release = context.getString(R.string.voice_release)
+    private val speaking = context.getString(R.string.voice_speaking)
     private val listenLabel = context.getString(R.string.voice_listening)
-    private val localTap = context.getString(R.string.voice_local_tap)
     private val tap = context.getString(R.string.voice_tap)
     private val processing = context.getString(R.string.voice_processing)
 
@@ -78,6 +82,14 @@ class VoicePanel(
     var target = Target.NONE
         private set
     private val preparing = context.getString(R.string.voice_preparing)
+    private val previewPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val sourceLocal = context.getString(R.string.voice_local_short)
+    private val sourceCloud = context.getString(R.string.voice_cloud_short)
+    private var started = 0L
+    private var elapsed = -1L
+    private var status = ""
+    private var transcript = ""
+    private var snippet = ""
     private var listening = false
     private var waitingForSpeech = true
     private var recognizing = false
@@ -86,12 +98,37 @@ class VoicePanel(
     fun ready() {
         if (recognizing || listening) return
         listening = true
+        started = SystemClock.elapsedRealtime()
+        updateStatus()
         if (holding) Haptics.tap(context)
         invalidate()
     }
 
+    private fun updateStatus() {
+        val seconds = (SystemClock.elapsedRealtime() - started) / 1000
+        if (seconds == elapsed) return
+        elapsed = seconds
+        status = (if (offline) sourceLocal else sourceCloud) + "  ·  " + VoiceFeedback.duration(seconds)
+    }
+
+    fun showTranscript(text: String) {
+        if (recognizing || transcript == text) return
+        transcript = text
+        layoutTranscript()
+        invalidate()
+    }
+
+    private fun layoutTranscript() {
+        previewPaint.textSize = minOf(17f * ink.density, height * 0.093f)
+        previewPaint.color = palette.text
+        snippet = if (width > 0 && transcript.isNotBlank()) {
+            TextUtils.ellipsize(transcript, previewPaint, width * 0.89f, TextUtils.TruncateAt.START).toString()
+        } else ""
+    }
+
     fun addLevel(level: Float) {
         if (recognizing) return
+        if (listening) updateStatus()
         System.arraycopy(levels, 1, levels, 0, levels.lastIndex)
         levels[levels.lastIndex] = level.coerceIn(0f, 1f)
         if (level > 0.12f) waitingForSpeech = false
@@ -99,6 +136,7 @@ class VoicePanel(
     }
 
     fun showProgress(allowPreview: Boolean) {
+        showTranscript("")
         recognizing = true
         canAccept = allowPreview
         revealKeys(allowPreview)
@@ -107,6 +145,7 @@ class VoicePanel(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
+        layoutTranscript()
         pads = VoicePads(w.toFloat(), h.toFloat())
         arc.set(pads.center - pads.radius, pads.top, pads.center + pads.radius, pads.top + 2 * pads.radius)
         backdrop.shader = LinearGradient(
@@ -147,7 +186,7 @@ class VoicePanel(
         canvas.drawRect(0f, 0f, w, h, backdrop)
         ink.fill.color = if (target == Target.NONE) palette.surface else ColorUtils.blendARGB(palette.surface, palette.board, 0.45f)
         canvas.drawPath(base, ink.fill)
-        drawMeter(canvas, minOf(header / 2, h * 0.15f))
+        drawMeter(canvas, h * 0.19f)
         drawPad(canvas, Target.CANCEL, undo)
         drawPad(canvas, Target.ACTION, actionLabel)
         val bottom = h * 0.9f
@@ -176,10 +215,6 @@ class VoicePanel(
         canvas.save()
         canvas.rotate(sign * pads.angle, x, y)
         ink.text(canvas, text, minOf(16f, pads.thickness / ink.density * 0.42f), color, x, y, maxWidth = limit)
-        if (selected) {
-            val hint = if (cancel) undoHint else actionHint
-            ink.text(canvas, hint, 13f, color, x, y - pads.thickness * 0.56f - ink.dp(15f), maxWidth = limit)
-        }
         canvas.restore()
     }
 
@@ -192,23 +227,25 @@ class VoicePanel(
             ink.text(canvas, preparing, 15f, palette.gloss, cx, cy)
             return
         }
-        val waiting = waitingForSpeech && holding
-        // 点按模式的操作提示单独放在波形下方，窄屏和英文下也不压到波形。
-        val gap = minOf(ink.measure(listenLabel, 15f), width - 16 * step) / 2 + 2.5f * step
-        if (waiting) {
-            ink.text(canvas, listenLabel, 15f, palette.gloss, cx, cy, maxWidth = width - 16 * step)
-        } else if (!holding) {
-            ink.text(canvas, if (offline) localTap else tap, 14f, palette.gloss, cx, height * 0.30f, maxWidth = width * 0.91f)
+        val scale = (height / ink.dp(170f)).coerceIn(0.8f, 1f)
+        val label = if (target == Target.NONE) status else if (target == Target.CANCEL) undoHint else actionHint
+        val color = if (target == Target.CANCEL) danger else palette.gloss
+        ink.text(canvas, label, 12f * scale, color, cx, height * 0.078f, maxWidth = width * 0.9f)
+        val lineY = height * 0.35f
+        if (snippet.isNotEmpty()) {
+            canvas.drawText(snippet, cx, lineY - (previewPaint.ascent() + previewPaint.descent()) / 2, previewPaint)
+        } else {
+            val prompt = when {
+                !holding -> tap
+                waitingForSpeech -> listenLabel
+                else -> speaking
+            }
+            ink.text(canvas, prompt, 14f * scale, palette.gloss, cx, lineY, maxWidth = width * 0.91f)
         }
-        ink.fill.color = palette.brand
+        ink.fill.color = actionColor
         for (i in levels.indices) {
-            val offset = i - middle
-            if (waiting && abs(offset) < 7) continue
-            val x = if (waiting) {
-                val distance = gap + (abs(offset) - 7) * step
-                if (offset < 0) cx - distance else cx + distance
-            } else cx + offset * step
-            val half = radius + levels[i] * minOf(ink.dp(16f), cy * 0.6f)
+            val x = cx + (i - middle) * step
+            val half = radius + levels[i] * minOf(ink.dp(14f), cy * 0.30f)
             canvas.drawRoundRect(x - radius, cy - half, x + radius, cy + half, radius, radius, ink.fill)
         }
     }

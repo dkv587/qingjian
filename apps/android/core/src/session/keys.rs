@@ -17,9 +17,21 @@ impl Session {
             return empty;
         }
         self.candidates = self.engine.english_completions(typed);
+        self.priorities
+            .filter(&self.engine, &mut self.candidates.items);
         self.candidates.items.truncate(Frame::MAX_CANDIDATES);
         self.engine.annotate(&mut self.candidates);
         self.frame(String::new())
+    }
+
+    /// 英文直输只在点选候选时核对相邻的中文词，前文不落盘。
+    pub fn select_english(&mut self, index: usize, before: &str) -> Frame {
+        if self.completions.is_empty()
+            && let Some(candidate) = self.candidates.items.get(index)
+        {
+            self.engine.note_english_completion(candidate, before);
+        }
+        self.select(index)
     }
 
     /// 用户已在应用里直接敲过字母，选词是原位替换，不能按连续选词再补一个空格。
@@ -143,7 +155,21 @@ impl Session {
             && !self.engine.is_private()
             && self.engine.held_text().is_empty())
         .then(|| self.engine.composition().text().to_owned());
-        let commit = self.engine.commit(&candidate);
+        // 这里才知道屏蔽、置顶和降权后实际展示的顺序。首选或改选有手动偏好时不推断。
+        let commit = if index > 0 && !self.engine.is_private() {
+            let lead = &self.candidates.items[0];
+            let normal = {
+                let priority = self.priorities.for_input(&self.engine);
+                priority(lead) == Some(0) && priority(&candidate) == Some(0)
+            };
+            if normal {
+                self.engine.commit_alternative(&candidate, lead)
+            } else {
+                self.engine.commit(&candidate)
+            }
+        } else {
+            self.engine.commit(&candidate)
+        };
         let mut frame = self.refresh(commit.clone());
         if frame.preedit.is_empty()
             && !commit.is_empty()
@@ -159,6 +185,14 @@ impl Session {
         frame
     }
 
+    pub(crate) fn verify_nine_context(&mut self, before: &str) {
+        self.engine.verify_nine_context(before);
+    }
+
+    pub fn retry_deleted_word(&mut self, text: &str, keys: &str, erased: usize) {
+        self.engine.retry_deleted_word(text, keys, erased);
+    }
+
     /// 只恢复键串，不再次提交或学习。定过音的片段已经是字母。
     pub fn retry_keys(&mut self, keys: &str) -> Frame {
         if self.engine.is_nine_key()
@@ -171,7 +205,6 @@ impl Session {
                 .bytes()
                 .all(|b| b.is_ascii_lowercase() || matches!(b, b'2'..=b'9' | b'\''))
         {
-            self.engine.break_chain();
             for key in keys.chars() {
                 self.engine.push(key);
             }
@@ -196,6 +229,12 @@ impl Session {
         let Some(candidate) = self.candidates.items.get(index).cloned() else {
             return self.refresh(String::new());
         };
+        if self.engine.is_private()
+            || self.engine.is_contact(&candidate.text)
+            || !candidate.kind.forgettable()
+        {
+            return self.refresh(String::new());
+        }
         let forgotten = self.engine.forget(&candidate);
         let notice = forgotten.describe(&candidate.text);
         let mut frame = self.refresh(String::new());

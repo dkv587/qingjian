@@ -64,18 +64,32 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
                     setPadding(ui.dp(16), ui.dp(6), ui.dp(16), 0)
                 })
             }
-            body?.let { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(12) }) }
+            body?.let {
+                // 先给确认按钮留出高度，横屏或大字号时只缩短可滚动的选项区。
+                addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = ui.dp(12)
+                    if (it is ScrollView) weight = 1f
+                })
+            }
             addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ui.dp(if (body == null) 16 else 8) })
         }
         val margin = ui.dp(10)
         root.addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
             setMargins(margin, 0, margin, ui.dp(BOTTOM_GAP_DP))
         })
+        fun fit(left: Int, top: Int, right: Int, bottom: Int) {
+            val params = card.layoutParams as FrameLayout.LayoutParams
+            val gap = ui.dp(BOTTOM_GAP_DP)
+            if (params.leftMargin == margin + left && params.rightMargin == margin + right &&
+                params.topMargin == top && params.bottomMargin == gap + bottom
+            ) return
+            params.setMargins(margin + left, top, margin + right, gap + bottom)
+            card.requestLayout()
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener { _, insets ->
-                val bottom = maxOf(insets.getInsets(WindowInsets.Type.systemBars()).bottom, insets.getInsets(WindowInsets.Type.ime()).bottom)
-                (card.layoutParams as FrameLayout.LayoutParams).bottomMargin = bottom + ui.dp(BOTTOM_GAP_DP)
-                card.requestLayout()
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                fit(bars.left, bars.top, bars.right, maxOf(bars.bottom, insets.getInsets(WindowInsets.Type.ime()).bottom))
                 insets
             }
         }
@@ -87,13 +101,12 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
             legacyLayout = ViewTreeObserver.OnGlobalLayoutListener {
                 root.getWindowVisibleDisplayFrame(visible)
                 root.getLocationOnScreen(location)
-                val inset = (location[1] + root.height - visible.bottom).coerceAtLeast(0)
-                val params = card.layoutParams as FrameLayout.LayoutParams
-                val bottom = inset + ui.dp(BOTTOM_GAP_DP)
-                if (params.bottomMargin != bottom) {
-                    params.bottomMargin = bottom
-                    card.requestLayout()
-                }
+                fit(
+                    (visible.left - location[0]).coerceAtLeast(0),
+                    (visible.top - location[1]).coerceAtLeast(0),
+                    (location[0] + root.width - visible.right).coerceAtLeast(0),
+                    (location[1] + root.height - visible.bottom).coerceAtLeast(0),
+                )
             }.also { root.viewTreeObserver.addOnGlobalLayoutListener(it) }
         }
         root.requestApplyInsets()
@@ -146,8 +159,14 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
         }
         val limit = (activity.resources.displayMetrics.heightPixels * 0.55f).toInt()
         return object : ScrollView(activity) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val bounded = when (MeasureSpec.getMode(heightMeasureSpec)) {
+                    MeasureSpec.EXACTLY -> heightMeasureSpec
+                    MeasureSpec.AT_MOST -> MeasureSpec.makeMeasureSpec(minOf(limit, MeasureSpec.getSize(heightMeasureSpec)), MeasureSpec.AT_MOST)
+                    else -> MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST)
+                }
+                super.onMeasure(widthMeasureSpec, bounded)
+            }
         }.apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -205,9 +224,11 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
         /** 多选：点行切换勾选，「完成」（或 [doneLabel]）交出结果；[needOne] 时一项都没勾按钮不响应。 */
         fun checks(
             activity: Activity, ui: SettingsWidgets, title: String, note: String?, options: List<String>, checked: BooleanArray,
-            doneLabel: String = activity.getString(R.string.sheet_done), needOne: Boolean = false, onDone: (BooleanArray) -> Unit,
+            doneLabel: String = activity.getString(R.string.sheet_done), needOne: Boolean = false,
+            onCancel: (() -> Unit)? = null, onDone: (BooleanArray) -> Unit,
         ) {
             val sheet = Sheet(activity, ui)
+            sheet.onClosed = onCancel
             val picked = checked.copyOf()
             val rows = options.mapIndexed { index, label ->
                 val holder = FrameLayout(activity).apply { addView(sheet.checkCircle(picked[index])) }
@@ -219,6 +240,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
             }
             val done = sheet.pill(doneLabel, ui.colors.brand, ui.colors.onBrand) {
                 if (needOne && picked.none { it }) return@pill
+                sheet.onClosed = null
                 sheet.close()
                 onDone(picked)
             }
@@ -275,9 +297,14 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
         }
 
         /** 危险操作确认：[note] 写后果，红底的 [action] 再点一次才做。 */
-        fun confirm(activity: Activity, ui: SettingsWidgets, title: String, note: String?, action: String, onConfirm: () -> Unit) {
+        fun confirm(
+            activity: Activity, ui: SettingsWidgets, title: String, note: String?, action: String,
+            onCancel: (() -> Unit)? = null, onConfirm: () -> Unit,
+        ) {
             val sheet = Sheet(activity, ui)
+            sheet.onClosed = onCancel
             val go = sheet.pill(action, ui.colors.danger, 0xFFFFFFFF.toInt()) {
+                sheet.onClosed = null
                 sheet.close()
                 onConfirm()
             }
@@ -315,7 +342,8 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
          */
         fun text(
             activity: Activity, ui: SettingsWidgets, title: String, note: String?, current: String, hint: String?, inputType: Int,
-            secret: Boolean = false, action: String = activity.getString(R.string.sheet_save), onSave: (String) -> Unit,
+            secret: Boolean = false, action: String = activity.getString(R.string.sheet_save),
+            privateInput: Boolean = false, onSave: (String) -> Unit,
         ) {
             val sheet = Sheet(activity, ui)
             val field = EditText(activity).apply {
@@ -333,6 +361,7 @@ class Sheet private constructor(private val activity: Activity, private val ui: 
                 setPadding(ui.dp(16), 0, ui.dp(16), 0)
                 minimumHeight = ui.dp(52)
                 imeOptions = EditorInfo.IME_ACTION_DONE
+                if (privateInput) imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             }
             val save = {
                 sheet.close()

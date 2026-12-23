@@ -52,6 +52,9 @@ The right side of each row shows the current setting, such as the input method o
   - Auto-close paired punctuation: on the Chinese and Japanese keyboards, typing an opening bracket, quote or title mark adds the closing one with the cursor in between; on by default. 英文键盘也补全 (Also on the English keyboard) covers half-width brackets and double quotes and is off by default. See [Paired punctuation](../input/punctuation.md#Paired-punctuation).
   - Traditional character forms: the forms used when 繁体 (Traditional) is on in the function panel — Taiwan, Hong Kong or standard; see [Traditional Chinese output](../input/traditional.md).
 - **学习输入习惯 (Learn typing habits)**: when off, words you pick often and words you create are no longer remembered; what's already learned still affects ranking.
+- With learning and English suggestions on, pick a Chinese word of 2–6 characters followed by an English suggestion of 2–16 letters. The phrase keeps the selected case, follows your spacing settings and appears for the full key sequence. Either switch being off or a private field pauses both recording and lookup. Search for the combined phrase in **Manage typing habits** to remove it or undo removal.
+- **Manage typing habits** under **Candidates** lets you search by word or input code. Browse learned words, personal phrases, English words, corrections, pins, lowered priorities and blocked words. Delete one record at a time, restore normal ranking or unblock a word. Undo applies to the last change on this page.
+  - Forgetting a learned word leaves dictionary entries available. To hide exact matches, use **Block a word**. Longer phrases, saved shortcuts and contacts stay available. These preferences stay on your phone and are included in personal backups.
 
 ## Keyboard
 
@@ -59,7 +62,7 @@ The right side of each row shows the current setting, such as the input method o
 
 - **尺寸 (Size)**: keyboard height, which you can also drag directly on the keyboard with ↕ in the toolbar; with full-screen adaptation on, a key is placed on each side of the gesture bar, and you can choose which; if both sides are set to 不放 (None), the strip goes away and the keyboard sits right above the gesture bar.
 - **按键 (Keys)**: key vibration (off / light / standard / strong; standard is the original feel), key label size (small / standard / large / extra large, separate from the candidate size), key popups, and layout (default / left-handed).
-- **手势 (Gestures)**: swipe typing, swipe up for symbols, long press for capitals, swipe up on delete to clear, slide space to move the cursor, hold space to talk, and keep Chinese when switching languages; see [Android: keyboard and typing](android.md).
+- **手势 (Gestures)**: swipe typing, swipe up for symbols, long press for capitals, swipe up on delete to clear, slide space to move the cursor, hold space to talk, hold Send for a new line (off by default), and keep Chinese when switching languages; see [Android: keyboard and typing](android.md).
 - **Landscape** lets you choose Split or Full width. Tap the arrows in split view to swap sides. See [Landscape keyboard](android.md#landscape-keyboard).
 - **Floating keyboard** supports dragging and resizing in both orientations. Set the size, transparency, glosses and apps here. See [Floating keyboard](android.md#floating-keyboard).
 
@@ -79,6 +82,7 @@ The preview at the top of the page shows the current theme, light/dark mode and 
 
 - Topic dictionaries: law, medicine, place names, idioms, famous lines of poetry, IT and computing, finance, food, animals, cars, historical figures. They ship with the app and can be turned on one by one. Idioms are on by default.
 - Importing dictionaries: tap 导入词库 (Import dictionary) and choose files in the system file picker; you can select several. The format is the same as pinyin dictionaries on desktop, see [Dictionaries](../personalize/dictionaries.md#Importing-your-own-dictionaries). The name and entry count are shown after importing.
+- Qingjian loads one copy of each extra dictionary. Enabled imports take priority. A download replaces a bundled copy only when newer. If the preferred file cannot be read, Qingjian tries the remaining enabled copies. Turning off a bundled topic also disables its download.
 - Imported dictionaries can be turned on or off individually; after 删除 (Delete) they need to be imported again. Turning on, importing and deleting take effect immediately on the keyboard in use.
 - 通讯录 (Contacts): off by default; when you turn it on, the system asks whether Qingjian may read your contacts. Names of 2–6 Chinese characters can then be typed and appear on the first page with a person icon; 上屏名字后给出电话、邮箱 (Offer phone and email after a name) can be turned off separately. Names and numbers are used only on your phone; see [Privacy](../help/privacy.md#Contacts-on-Android).
 
@@ -89,5 +93,9 @@ Open 数据 (Data) on the home screen.
 - **Storage** shows an estimate of the space taken by the app and its files. Built-in language data includes both the packaged files and their extracted copies. The offline speech model and engine are bundled. Dictation saves no recordings.
 - **Clear cache** and **Clear old logs** appear separately when eligible files exist. Confirm to remove temporary dictionary files, shared log archives or old diagnostic logs over 24 hours old. The current log, pending updates, dictionaries, personal data, clipboard and settings are kept. Export old logs first if needed for feedback.
 
+- **Back up personal data** saves keyboard preferences, typing habits, ranking and blocked words, phrases, vocabulary and glosses, statistics, offline dictation preferences and custom correction terms. Keep the unencrypted ZIP private. It excludes clipboard history, contacts, service credentials, voice provider selection, permission to use personal words, downloads and imported dictionaries.
+- **Restore personal data** checks the file and shows the available categories with their size or number of settings. Uncheck anything you want to keep on the phone. Tap **Next**, review the list and tap **Replace data**. Each selected category replaces all current data in that category, including newer entries. Missing and unchecked categories stay unchanged. Back up current data first and reopen the keyboard afterward.
+  If Android closes Qingjian during replacement, Qingjian tries to restore your previous data the next time it starts. If you see an interruption warning, check free space and restart Qingjian. Keep the app installed and its data intact so the saved originals stay available.
+- Older personal backups still work. Backups with dictation settings require a version that supports them. Select the speech service and download any optional models again on a new device.
 - Export data: saves learned words, the vocabulary book, typing statistics and saved phrases as a zip file; choose where to save it in the system's save screen. Clipboard history and imported dictionaries aren't included.
 - Clear learning data: choose to clear typing habits (words you pick often, words you created, English words, your personal word order), the vocabulary book (all languages), or both; it takes effect immediately after confirming and can't be undone. Typing statistics, saved phrases, the clipboard, dictionaries and settings aren't affected.

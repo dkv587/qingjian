@@ -43,6 +43,7 @@ Only the word itself is sent. Off by default, and can't be turned on until AI se
 
 With 云联想与整句补全 (Cloud suggestions and sentence completion) on under 云端大模型 (Cloud LLM), pause briefly while typing pinyin and Qingjian sends the pinyin and a short piece of text around the cursor to AI; the words and sentences it returns come after the first candidate, marked with a small cloud and shown in cyan, including when all candidates are expanded. Tap a sentence to commit it.
 
+- Touching a candidate, scrolling the list or expanding it keeps late cloud suggestions from moving your choices. Editing the pinyin allows new suggestions again.
 - Works on the 9-key keypad too; what's sent is the pinyin shown on the pinyin line.
 - 只在 Wi-Fi 下使用 (Wi-Fi only) is on by default: nothing is sent on mobile data. Quick translation and filling in glosses aren't affected.
 - Off by default, and can't be turned on until AI services are set up. Nothing is sent from private input fields.

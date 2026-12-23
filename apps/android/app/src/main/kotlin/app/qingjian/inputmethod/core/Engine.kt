@@ -8,6 +8,7 @@ import app.qingjian.inputmethod.cloud.CloudConfig
 import app.qingjian.inputmethod.core.frame.RepairResults
 import app.qingjian.inputmethod.core.frame.Frame
 import app.qingjian.inputmethod.core.strip.StripImage
+import app.qingjian.inputmethod.settings.backup.RestoreJournal
 import app.qingjian.inputmethod.voice.VoiceConfig
 import java.io.File
 import java.nio.ByteBuffer
@@ -21,6 +22,7 @@ import org.json.JSONObject
 class Engine(context: Context, private val onReady: () -> Unit) {
     private val app = context.applicationContext
     private var handle = 0L
+    private var loading = false
     private var closed = false
     private val density = context.resources.displayMetrics.density
 
@@ -51,15 +53,19 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     }
 
     private fun load() {
+        if (RestoreJournal.pending(app)) return
+        loadsInFlight++
         val main = Handler(Looper.getMainLooper())
-        val loading = ++generation
+        loading = true
+        val requested = ++generation
         thread(name = "qingjian-engine-load") {
             val dataDir = BundledData.ensure(app)
             val created = Native.create(dataDir.path, userDir(app).path)
             main.post {
-                if (closed || loading != generation) {
+                if (closed || requested != generation) {
                     Native.destroy(created)
                 } else {
+                    loading = false
                     handle = created
                     glossSignature = 0
                     voiceSignature = 0
@@ -69,6 +75,8 @@ class Engine(context: Context, private val onReady: () -> Unit) {
                     appearance?.let { (theme, scale) -> if (ready) Native.setAppearance(handle, theme, scale) }
                     if (ready) onReady()
                 }
+                loadsInFlight--
+                while (loadsInFlight == 0 && waiting.isNotEmpty()) waiting.removeFirst().invoke()
             }
         }
     }
@@ -80,6 +88,14 @@ class Engine(context: Context, private val onReady: () -> Unit) {
         handle = 0
     }
 
+    fun verifyNineContext(before: String) {
+        if (ready) Native.verifyNineContext(handle, before.takeLast(24))
+    }
+
+    fun retryDeletedWord(word: String, keys: String, erased: Int) {
+        if (ready) Native.retryDeletedWord(handle, word, keys, erased)
+    }
+
     fun retryKeys(keys: String): Frame = Frame.parse(Native.retryKeys(handle, keys))
     fun push(codePoint: Int): Frame = Frame.parse(Native.push(handle, codePoint))
 
@@ -89,6 +105,8 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     fun swipe(input: String): Frame = Frame.parse(Native.swipe(handle, input))
 
     fun decodeSwipe(input: String): String = if (ready) Native.decodeSwipe(handle, input).orEmpty() else ""
+
+    fun selectEnglish(index: Int, before: String) = Frame.parse(Native.selectEnglish(handle, index, before))
 
     fun select(index: Int): Frame = Frame.parse(Native.select(handle, index))
 
@@ -105,6 +123,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
     fun selectTranslation(index: Int, sense: Int): Frame =
         Frame.parse(Native.selectTranslation(handle, index, sense))
 
+    fun blockCandidate(index: Int) = Frame.parse(Native.blockCandidate(handle, index))
     fun setPriority(index: Int, value: Int): Frame = Frame.parse(Native.setPriority(handle, index, value))
     fun forget(index: Int): Frame = Frame.parse(Native.forget(handle, index))
 
@@ -322,6 +341,31 @@ class Engine(context: Context, private val onReady: () -> Unit) {
         /** 进程里开着的引擎（输入法服务那一个；App 与输入法同进程）。只在主线程用。 */
         private val live = mutableSetOf<Engine>()
 
+        // 关掉键盘后，旧装配也可能仍在后台读文件。句柄销毁会刷盘，须等它完成再替换。
+        private var loadsInFlight = 0
+        private val waiting = ArrayDeque<() -> Unit>()
+
+        internal fun afterLoading(action: () -> Unit) {
+            if (loadsInFlight == 0) action() else waiting.addLast(action)
+        }
+
+        /** 主线程只读取当前会话的词表快照。没有活动会话时由听写线程读文件，不跨线程持有句柄。 */
+        internal fun dictationWords(context: Context): () -> String? {
+            if (RestoreJournal.pending(context)) return { null }
+            val command = """{"op":"dictation"}"""
+            if (live.isEmpty()) return { Native.manageHabits(0L, userDir(context).path, command) }
+            val snapshot = live.firstOrNull { it.ready }?.let { Native.manageHabits(it.handle, "", command) }
+            return { snapshot }
+        }
+
+        /** 主线程上复用输入法的学习器，避免设置页和键盘各自写回一份旧记录。 */
+        internal fun manageHabits(context: Context, command: String): String? {
+            if (RestoreJournal.pending(context)) return null
+            val active = live.firstOrNull()
+            if (active != null && !active.ready && active.loading) return null
+            return Native.manageHabits(active?.handle ?: 0L, userDir(context).path, command)
+        }
+
         fun userDir(context: Context) = File(context.filesDir, "user").apply { mkdirs() }
 
         /** 导出前把开着的引擎里还没落盘的学习数据写下（组句一并丢掉，导出时用户在 App 里）。主线程调。 */
@@ -332,6 +376,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
          * 所以先落盘卸下开着的引擎、再删、再重新装配（装好之前按键原样上屏）。主线程调。
          */
         fun clearLearning(context: Context, habits: Boolean, vocabulary: Boolean): Int {
+            if (RestoreJournal.pending(context)) return -1
             live.forEach(Engine::unload)
             val removed = runCatching { Native.clearLearning(userDir(context).path, habits, vocabulary) }.getOrDefault(-1)
             live.forEach(Engine::load)
@@ -340,6 +385,7 @@ class Engine(context: Context, private val onReady: () -> Unit) {
 
         /** 导入已校验的个人备份。替换旧文件之前先落盘，失败也重新装载。主线程调用。 */
         fun restorePersonal(replace: () -> Unit) {
+            check(loadsInFlight == 0)
             live.forEach(Engine::unload)
             try {
                 replace()

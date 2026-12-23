@@ -20,13 +20,20 @@ internal class Microphone {
     @Volatile private var cancelled = false
 
     // 音频和结束在同一采集线程回调。只有界面和错误回主线程。
-    fun start(listener: VoiceRecognizer.Listener, onFailure: () -> Unit, onChunk: (ShortArray) -> Unit, onEnd: () -> Unit) {
+    fun start(
+        listener: VoiceRecognizer.Listener,
+        onFailure: () -> Unit,
+        onChunk: (ShortArray) -> Unit,
+        onEnd: () -> Unit,
+        firstFrameSamples: Int = CHUNK,
+    ) {
+        require(firstFrameSamples in 1..CHUNK)
         recording = true
         thread(name = "qingjian-voice-record") {
             try {
                 runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
                 var first = true
-                capture { chunk ->
+                capture(firstFrameSamples) { chunk ->
                     if (cancelled) return@capture
                     val ready = first
                     first = false
@@ -56,7 +63,7 @@ internal class Microphone {
     }
 
     @SuppressLint("MissingPermission")
-    private fun capture(accept: (ShortArray) -> Unit) {
+    private fun capture(firstFrameSamples: Int, accept: (ShortArray) -> Unit) {
         if (!recording) return
         val minimum = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL, ENCODING)
         check(minimum > 0)
@@ -67,11 +74,16 @@ internal class Microphone {
             if (!recording) return
             record.startRecording()
             check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            // 首帧可以先返回，仍须收到实际音频才点亮就绪状态，后续恢复 20 ms 粒度。
+            var frameSize = firstFrameSamples
             while (recording) {
-                val buffer = ShortArray(CHUNK)
+                val buffer = ShortArray(frameSize)
                 val read = record.read(buffer, 0, buffer.size)
                 check(read >= 0)
-                if (read > 0) accept(if (read == buffer.size) buffer else buffer.copyOf(read))
+                if (read > 0) {
+                    frameSize = CHUNK
+                    accept(if (read == buffer.size) buffer else buffer.copyOf(read))
+                }
             }
         } finally {
             record.release()
