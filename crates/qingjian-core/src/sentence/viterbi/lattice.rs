@@ -10,7 +10,9 @@ use super::super::{
     Conversion, EMITTED_SPAN_POOL, LatticeEdge, MAX_WORD_SYLLABLES, Personal, SECONDARY_PENALTY,
     SearchInput, SearchLimits, SpanCache, SpanWord, fallback_log_prob, kept_hits, reading_cost,
 };
-use super::{NoModel, Node, UNKNOWN_LOG_PROB, backtrack, best_predecessor, populate_histories};
+use super::{
+    NoModel, Node, UNKNOWN_LOG_PROB, backtrack, best_predecessor, construction, populate_histories,
+};
 use crate::ranking::path_weight_bonus;
 
 /// DAG 词图搜索返回的一条路径：除了整句结果外，附带沿路走过的音节边与覆盖到的最远顶点。
@@ -82,13 +84,18 @@ where
         return Vec::new();
     }
     let Some(Search {
-        nodes,
-        steps,
+        mut nodes,
+        mut steps,
         target,
-    }) = search(input, graph, beam_width, allow_placeholder, cache)
+    }) = search(input, graph, beam_width, allow_placeholder, cache, None)
     else {
         return Vec::new();
     };
+    drop(prune_lattice(
+        &mut nodes[target],
+        &mut steps[target],
+        beam_width,
+    ));
     let mut paths: Vec<LatticePath> = Vec::with_capacity(k.min(nodes[target].len()));
     for index in 0..nodes[target].len() {
         if paths.len() >= k {
@@ -114,19 +121,42 @@ pub(crate) fn sentence_paths<W, C>(
     beam_width: usize,
     cache: &mut SpanCache,
     expand: impl FnOnce(&Conversion) -> bool,
-) -> Vec<Conversion>
+    tail_support: impl Fn(&str, &str, Option<&str>) -> f64,
+    tail_rule: impl Fn(&str) -> Option<fn(&str) -> f64>,
+) -> (Vec<Conversion>, Option<super::Construction>)
 where
     W: Fn(&str) -> u32,
     C: Fn(usize, &str) -> f64,
 {
-    let Some(Search { nodes, target, .. }) = search(input, graph, beam_width, true, cache) else {
-        return Vec::new();
+    const END_LIMIT: usize = 24;
+    // 被截掉的少数词边只供回溯。它们不参与后续扩展，原有束宽和最佳前驱不变。
+    let mut extra = Vec::new();
+    let Some(Search {
+        mut nodes,
+        mut steps,
+        target,
+    }) = search(input, graph, beam_width, true, cache, Some(&mut extra))
+    else {
+        return (Vec::new(), None);
     };
+    let discarded = prune_lattice(
+        &mut nodes[target],
+        &mut steps[target],
+        beam_width.max(END_LIMIT),
+    );
     let first = backtrack(&nodes, target, 0, input.model);
     if !expand(&first) {
-        return vec![first];
+        return (vec![first], None);
     }
-    let cutoff = first.score - 4.0;
+    extra.extend(
+        discarded
+            .filter(|node| construction::person(&node.text))
+            .take(4)
+            .map(|node| (target, node)),
+    );
+    let alternative = construction::find(&nodes, &extra, target, input.model, input.personal);
+    let lead = first.score;
+    let cutoff = lead - 4.0;
     let mut paths = vec![first];
     for (index, node) in nodes[target].iter().enumerate().skip(1).take(7) {
         if node.score < cutoff {
@@ -134,13 +164,50 @@ where
         }
         paths.push(backtrack(&nodes, target, index, input.model));
     }
+    // 分差偏大时，只有末尾搭配足以支撑的路径才回溯。回溯后仍用原分比较。
+    let ordinary = paths.len();
+    for (index, node) in nodes[target]
+        .iter()
+        .enumerate()
+        .take(END_LIMIT)
+        .skip(ordinary)
+    {
+        if node.score < lead - 9.0 || paths.len() >= ordinary + 2 {
+            break;
+        }
+        if node.start == 0 || node.placeholder {
+            continue;
+        }
+        let prev = &nodes[node.start][node.back];
+        let mut bonus = tail_support(&prev.text, &node.text, None);
+        if prev.start > 0 {
+            let earlier = &nodes[prev.start][prev.back];
+            bonus = bonus.max(tail_support(&earlier.text, &prev.text, Some(&node.text)));
+        }
+        if bonus > 0.0 && node.score + bonus >= cutoff {
+            paths.push(backtrack(&nodes, target, index, input.model));
+        }
+    }
     // 末词去重会丢失中间的歧义。复用仍在束内的前半句，按前后两个词重新计分。
-    paths.extend(
-        super::splice::spliced(&nodes, target, 5, input.model, input.personal)
-            .into_iter()
-            .filter(|p| p.score >= cutoff),
+    paths.extend(super::splice::with_reserve(
+        &nodes,
+        target,
+        5,
+        input.model,
+        input.personal,
+        cutoff,
+        tail_support,
+    ));
+    super::splice::rejoin(
+        &nodes,
+        &nodes[target][..nodes[target].len().min(END_LIMIT)],
+        ordinary,
+        input.model,
+        input.personal,
+        tail_rule,
+        &mut paths,
     );
-    paths
+    (paths, alternative)
 }
 
 struct Search {
@@ -151,12 +218,14 @@ struct Search {
     target: usize,
 }
 
+/// 只对中间顶点按束宽剪枝。终点没有后继，交给调用方按所需的回溯数截取。
 fn search<W, C>(
     input: &SearchInput<'_, W, C>,
     graph: &[Vec<LatticeEdge<'_>>],
     beam_width: usize,
     allow_placeholder: bool,
     cache: &mut SpanCache,
+    mut reserve: Option<&mut Vec<(usize, Node)>>,
 ) -> Option<Search>
 where
     W: Fn(&str) -> u32,
@@ -196,7 +265,17 @@ where
     let mut aux_span: Vec<Option<&str>> = Vec::with_capacity(MAX_WORD_SYLLABLES);
     let mut edge_path: Vec<(usize, usize)> = Vec::with_capacity(MAX_WORD_SYLLABLES);
     for start in 0..end {
-        prune_lattice(&mut nodes[start], &mut steps[start], beam_width);
+        let discarded = prune_lattice(&mut nodes[start], &mut steps[start], beam_width);
+        if start >= 3
+            && let Some(extra) = reserve.as_deref_mut()
+        {
+            extra.extend(
+                discarded
+                    .filter(|node| construction::anchor(&node.text))
+                    .take(2)
+                    .map(|node| (start, node)),
+            );
+        }
         if nodes[start].is_empty() || graph[start].is_empty() {
             continue;
         }
@@ -272,7 +351,6 @@ where
     if target == 0 {
         return None;
     }
-    prune_lattice(&mut nodes[target], &mut steps[target], beam_width);
     Some(Search {
         nodes,
         steps,
@@ -500,7 +578,11 @@ fn backtrack_edges(
 
 /// 按得分降序留前 `beam_width` 条，同结尾词只留最高分的一条：
 /// DAG 上不同起点的边可能落在同一字节偏移上且词形相同，后续二元转移分一样，去重可省出束宽给别的词。
-fn prune_lattice(nodes: &mut Vec<Node>, steps: &mut Vec<Vec<(usize, usize)>>, beam_width: usize) {
+fn prune_lattice(
+    nodes: &mut Vec<Node>,
+    steps: &mut Vec<Vec<(usize, usize)>>,
+    beam_width: usize,
+) -> impl Iterator<Item = Node> + use<> {
     let mut order: Vec<usize> = (0..nodes.len()).collect();
     order.sort_by(|&a, &b| {
         nodes[b]
@@ -526,4 +608,5 @@ fn prune_lattice(nodes: &mut Vec<Node>, steps: &mut Vec<Vec<(usize, usize)>>, be
             steps.push(step);
         }
     }
+    old_nodes.into_iter().flatten()
 }

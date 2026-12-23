@@ -48,7 +48,7 @@ pub use text_segment::{
     MAX_TEXT_WORD_CHARS, score_text_trigram, score_text_trigram_personal, segment_text,
 };
 pub use user_ngram::{UserNgram, WordTransitions};
-pub(crate) use viterbi::sentence_paths;
+pub(crate) use viterbi::{Construction, sentence_paths};
 pub use viterbi::{
     LatticePath, convert, convert_lattice, convert_lattice_paths, convert_lattice_paths_detailed,
     convert_paths, convert_whole,

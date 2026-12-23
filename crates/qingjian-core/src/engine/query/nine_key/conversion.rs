@@ -126,7 +126,7 @@ impl Engine {
                 0.0
             };
             let input = input.with_emission(&emit);
-            let mut paths = sentence::sentence_paths(
+            let (mut paths, alternative) = sentence::sentence_paths(
                 &input,
                 &graph,
                 beam,
@@ -137,11 +137,23 @@ impl Engine {
                         && path.syllables.len() >= min_syllables
                         && path.word_count() >= 2
                         && !path.has_placeholder()
-                        && self.matches_reading(keys, &path.syllables)
+                        && (self.matches_reading(keys, &path.syllables)
+                            || lattice.has_complete_path())
                 },
+                |left, next, after| {
+                    let spoken = super::dialogue::support(&*self.language_model, left, next, after);
+                    if after.is_none() && next.chars().count() >= 3 {
+                        return spoken.max(super::usage::support(left, next));
+                    }
+                    spoken
+                },
+                super::intent::tail_rule,
             );
             if paths.len() > 1 {
-                self.order_nine_sentences(keys, &mut paths, context.as_ref());
+                self.order_nine_sentences(keys, &mut paths, context.as_ref(), min_syllables);
+            }
+            if let Some(alt) = alternative {
+                self.include_construction(keys, &mut paths, alt, min_syllables);
             }
             return paths;
         }

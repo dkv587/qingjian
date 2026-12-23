@@ -14,10 +14,12 @@ use super::{
 use crate::ranking::path_weight_bonus;
 use crate::zhuyin::tone;
 
+mod construction;
 mod diverse;
 mod lattice;
 mod splice;
 
+pub(crate) use construction::Construction;
 pub(crate) use lattice::sentence_paths;
 pub use lattice::{
     LatticePath, convert_lattice, convert_lattice_paths, convert_lattice_paths_detailed,
@@ -354,6 +356,16 @@ fn backtrack(
         index = node.back;
     }
     chain.reverse();
+    from_chain(chain, score, penalty, model)
+}
+
+/// 原路径和局部拼接共用同样的词界、读音和静态分，供上屏学习时回查。
+fn from_chain(
+    chain: Vec<&Node>,
+    score: f64,
+    penalty: f64,
+    model: &dyn LanguageModel,
+) -> Conversion {
     let static_score = path_static_score(chain.iter().copied(), model);
     let mut words: Vec<SentenceWord> = Vec::with_capacity(chain.len());
     let mut text = String::new();

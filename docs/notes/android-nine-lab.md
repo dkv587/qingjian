@@ -127,3 +127,62 @@ cargo run --offline -p qingjian-android --example nine_lab -- --gate --margin
 cargo run --offline -p qingjian-android --example nine_lab -- --follow
 cargo test --offline -p qingjian-android --example nine_lab
 ```
+
+## 连续上屏与九键整句对照
+
+在仓库根目录运行，复用本机生成的词库和轻量语言模型。
+
+```sh
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --context
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --context --holdout
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --context --usage
+```
+
+三组分别读 `context.tsv`、`contrast.tsv`、`usage.tsv`。每行依次是前文、拼音、目标文字，用制表符分隔。前文用空格分开多次上屏，留空时测整句。每条样例独立重置输入链，分别测无前文和按顺序上屏后再输入的排名。输出的 `plain_rank` 和 `rank` 从 1 开始，0 表示前 60 项里未找到。用 `--ranking` 另测 Android 会话逐键输入，`us` 是每次按键的耗时，单位为微秒。
+
+## 口语短句与候选覆盖
+
+```sh
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --ranking --spoken
+```
+
+这组独立读取 `spoken.tsv`，覆盖短答、接续宾语、日常问句、完整拼音与前缀补全的竞争。与默认的 `--ranking` 和 `--ranking --holdout` 分开统计。输出中的 `rank` 在最后一次按键返回的全部普通候选中查找，0 表示未找到。比较前后版本时应使用相同拼音和目标文字，分别统计首选、前五项和普通候选中出现的次数。
+
+## 同码词的个人搭配
+
+```sh
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --personal
+```
+
+`personal.tsv` 每行是拼音和两组「前文、目标词」，前文用空格分隔多次上屏。两个目标词共用同一串数字，读音可以不同。每组用独立的内存学习器，交换两组的角色后再跑一次。先在一种前文后选常用词 `common` 六次，再换到 `before`，分别记录还没选过 `goal`、选过一次和两次后的首选（`initial`、`once`、`first`）。`rank` 是第二次选完再查时目标词的名次，0 表示没找到。还要核对原前文下的 `other` 和无前文的 `plain` 是否仍为常用词。这个实验只检查两种习惯发生冲突时的排序，不代表日常首选准确率。
+
+## 整句搭配与普通候选覆盖
+
+```sh
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --ranking --intent
+```
+
+`intent.tsv` 单独测试动作与宾语、完成问句、交通、时间、订票和致谢。保留容易误改的对照句，例如「你又瘦了吗」和「受到了鼓励」。与默认的逐键回放、`--holdout`、`--spoken` 分组统计。逐条对比 `rank`、`first` 和 `first5`，分别记录首选、前五项和全部普通候选的命中，并检查原来正确的首选有没有变差。这里的目标文字只是一种可能的表达，不能据此推算日常输入准确率。
+
+用同一会话的学习记录复测同音句首，避免独立样例漏掉连续输入时的变化。
+
+```sh
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --sequence
+```
+
+先查六组动宾搭配，再逐次选择「收到了谢谢」，每次重新查询同样六组。每句之间断开输入链，保留临时目录里的学习记录。`commits` 表示已选次数，检查「受到了帮助」与「收到了消息」是否都能正确区分。实验结束后移除临时目录。
+
+## 九键跨词搭配
+
+```sh
+cargo run --release --locked --offline -p qingjian-android --example nine_lab -- --ranking --pairs
+```
+
+`pairs.tsv` 单独回放问路、冷热选择、时间与动作、账号设置、衣物和出行。相同按键下「待会儿放」「待会儿发你」都可能成立。「马上就要打车了」和「马上就要搭车了」也分别计数。用这些例子检查新增解释是否挤掉原来的读法。比较时保留相同的词库、语言模型和空白学习记录。
+
+| 样例 | 改动前首选 | 改动后首选 | 改动前前五 | 改动后前五 | 改动前全部候选 | 改动后全部候选 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 默认和 `--holdout` 合计 336 句 | 314 | 319 | 327 | 334 | 329 | 336 |
+| `--pairs` 28 句 | 6 | 14 | 14 | 25 | 14 | 25 |
+
+两组都用于调试，不能当作独立盲测。新增一组的对照在同一套回放里跳过跨词结果插入。这里只统计普通候选，未调用展开页、手动换字或智能纠错。

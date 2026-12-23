@@ -8,7 +8,7 @@ use crate::ranking::{self, Scored};
 /// 句首语言模型缺少上文时，给词库频率一小部分权重，差距最多两个对数单位。
 const FREQUENCY_SHARE: f64 = 0.2;
 
-fn complete_word(item: &Scored<'_>) -> bool {
+pub(super) fn complete_word(item: &Scored<'_>) -> bool {
     item.hit.exact
         && item.full_last
         && item.abbreviated == 0
@@ -59,28 +59,32 @@ impl Engine {
             && !scored
                 .iter()
                 .any(|s| s.hit.exact && !s.hit.pinyin.contains(' '));
-        let prefix = if nine && self.chain.previous().is_some() && self.plain_nine_input(keys) {
-            self.nine_context()
-        } else {
-            None
-        };
+        let contextual = nine && self.chain.previous().is_some() && self.plain_nine_input(keys);
+        let prefix = contextual.then(|| self.nine_context()).flatten();
+        let standalone = blend && self.plain_nine_input(keys);
         let mut context = |item: &Scored<'_>| {
             let picked = choice(item);
             let mut score = self.word_log_prob(&item.hit, log_total);
             if blend && picked == 0 && !item.hit.secondary && complete_word(item) {
                 score += (FREQUENCY_SHARE * f64::from(item.hit.frequency).ln_1p()).min(2.0);
+                if standalone {
+                    score += super::dialogue::reply(&*self.language_model, item.hit.text);
+                }
             }
             if picked == 0
                 && !item.hit.secondary
                 && complete_word(item)
                 && let Some(prefix) = &prefix
             {
-                score += prefix.joined_bonus(item.hit.text, score);
+                score += prefix.word_bonus(item.hit.text, score);
             }
             (picked, score)
         };
         ranking::rank(&mut scored, MAX_CANDIDATES, &mut context);
         ranking::rank(&mut singles, single_limit, context);
+        if contextual && has_choices && self.can_learn() {
+            self.prefer_nine_habit(&mut scored, &mut choice);
+        }
         // 只补一条词表外搭配，保留前两项和已学读音。之后仍按原位置插入整句。
         if let Some(prefix) = prefix
             && scored.len() > 3

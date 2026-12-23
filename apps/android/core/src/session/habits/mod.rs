@@ -2,6 +2,8 @@
 #[cfg(test)]
 mod mixed;
 #[cfg(test)]
+mod personal;
+#[cfg(test)]
 mod tests;
 
 use std::any::Any;

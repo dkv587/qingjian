@@ -4,7 +4,9 @@ use qingjian_core::Engine;
 
 pub(super) fn run(engine: &mut Engine) {
     println!("before\tgoal\tkeys\tplain_rank\trank\tplain\tfirst\tfirst5");
-    let cases = if std::env::args().any(|a| a == "--holdout") {
+    let cases = if std::env::args().any(|a| a == "--usage") {
+        include_str!("usage.tsv")
+    } else if std::env::args().any(|a| a == "--holdout") {
         include_str!("contrast.tsv")
     } else {
         include_str!("context.tsv")

@@ -7,13 +7,17 @@ mod collocation;
 mod commit;
 mod context;
 mod conversion;
+mod dialogue;
 mod display;
 mod english;
 mod fuzzy;
+mod intent;
 mod interjection;
+mod personal;
 mod phrases;
 mod pin;
 mod rank;
+mod usage;
 
 pub(in crate::engine) use english::KeypadWordIndex;
 

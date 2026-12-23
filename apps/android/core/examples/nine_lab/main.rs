@@ -3,6 +3,7 @@
 mod alternatives;
 mod context;
 mod continuation;
+mod personal;
 mod ranking;
 mod repairs;
 mod replace;
@@ -98,6 +99,9 @@ fn mobile(session: &mut Session, keys: &str) -> Vec<String> {
 }
 
 fn main() {
+    if std::env::args().any(|a| a == "--personal") {
+        return personal::run(engine(true, false));
+    }
     if std::env::args().any(|a| a == "--context") {
         return context::run(&mut engine(true, false));
     }
@@ -126,7 +130,9 @@ fn main() {
     std::fs::create_dir(&user).unwrap();
     let mut session = android_session(&user);
     let current = engine(true, false);
-    if std::env::args().any(|a| a == "--ranking") {
+    if std::env::args().any(|a| a == "--sequence") {
+        ranking::sequence(&mut session);
+    } else if std::env::args().any(|a| a == "--ranking") {
         ranking::run(&mut session);
     } else if std::env::args().any(|a| a == "--replace") {
         replace::run(&mut session, &current);
