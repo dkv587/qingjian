@@ -1,7 +1,9 @@
 mod code_words;
 mod decay;
 mod demotions;
+mod habits;
 mod learner_impl;
+pub use habits::{Habit, HabitUndo};
 #[cfg(test)]
 mod phrase_tests;
 mod tables;
@@ -10,7 +12,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use decay::{DEFAULT_HALF_LIFE_DAYS, Decay};
-use foldhash::HashMap;
+use foldhash::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -22,11 +24,21 @@ use qingjian_dictionary::{Dictionary, WordList};
 
 use crate::error::LearningError;
 
-/// 用户词文件名，与词频文件放同一目录；格式与主词库 TSV 相同（`词\t拼音\t词频`）。
+/// 用户词文件名，与词频文件放同一目录；前三列与主词库 TSV 相同，未确认的自动词附加 `auto` 列。
 const USER_WORDS_FILE: &str = "user-words.tsv";
 
-/// 用户词在小词库里的词频。排序主要靠 weight，这个值只在同 weight 时起作用。
+/// 高意图用户词（用户逐字拼出或显式选云端词）在小词库里的词频。
 const USER_WORD_FREQUENCY: u32 = 100;
+
+/// 整句顺带合成或跨段自动拼词的初始词频。只有第四列的 auto 才标识这类词。
+const AUTO_USER_WORD_FREQUENCY: u32 = 20;
+
+/// 包括合成时的一次，累计三次后按普通词处理。
+const AUTO_WORD_PROMOTE_COUNT: u32 = 3;
+
+/// 低意图系统自动造词与偶发新学自造词（未满复用确认次数）的短衰减半衰期（天）：
+/// 两周不用即减半，避免一次误学长期盘踞首位；复用确认后回落到 90 天常规半衰期。
+const AUTO_WORD_HALF_LIFE_DAYS: f64 = 14.0;
 
 /// 个人 n-gram 文件名，与词频文件同目录：`前词\t后词\t次数`，句首用 `<s>`。
 const USER_NGRAM_FILE: &str = "user-ngram.tsv";
@@ -83,8 +95,11 @@ pub struct FrequencyLearner {
     /// [`qingjian_core::Learner::flush`] 时写回的路径；`None` 表示只在内存里学习。
     path: Option<PathBuf>,
 
-    /// 用户词：词 → 全拼（空格分隔）。词库里没有、用户却选过的词（云联想接受的等）。
+    /// 用户词：词 → 全拼（空格分隔）。词库里没有、用户却选过的词（逐字造词、云联想、系统自动造词）。
     words: BTreeMap<String, String>,
+
+    /// 保留本轮自动造词的来源，撤销第三次选词时能恢复短半衰期。
+    auto_words: HashSet<String>,
 
     /// 用户词组成的小词库，随 `words` 重建。
     user_dictionary: Option<Dictionary>,
@@ -136,6 +151,7 @@ impl Default for FrequencyLearner {
             dirty: false,
             path: None,
             words: BTreeMap::default(),
+            auto_words: HashSet::default(),
             user_dictionary: None,
             words_dirty: false,
             ngram: UserNgram::default(),
@@ -201,6 +217,28 @@ impl FrequencyLearner {
     /// 一条带衰减计数的有效次数。
     fn effective(&self, entry: &Decay) -> u32 {
         entry.effective(self.today.get(), self.half_life_days)
+    }
+
+    fn provisional(&self, text: &str) -> bool {
+        self.auto_words.contains(text)
+            && self
+                .counts
+                .get(text)
+                .is_none_or(|d| d.count < AUTO_WORD_PROMOTE_COUNT)
+    }
+
+    /// 词频表分层衰减：尚未晋升的低意图系统自动造词用短半衰期（14 天），
+    /// 手动造的高意图用户词、已晋升自造词与普通词库词用常规半衰期（90 天）。
+    fn effective_word(&self, text: &str, entry: &Decay) -> u32 {
+        if self.half_life_days <= 0.0 {
+            return entry.count;
+        }
+        let half_life = if entry.count < AUTO_WORD_PROMOTE_COUNT && self.auto_words.contains(text) {
+            self.half_life_days.min(AUTO_WORD_HALF_LIFE_DAYS)
+        } else {
+            self.half_life_days
+        };
+        entry.effective(self.today.get(), half_life)
     }
 
     /// 衰减半衰期（天）；0 为不衰减。回放调参用（`--tune decay-days=`）。

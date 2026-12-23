@@ -1,34 +1,23 @@
-//! 九宫格流式查词的收集器：边遍历词库边把命中分成常规词与首音节单字两桶，各自按预选键压到有界大小。
+//! 九宫格流式查词的收集器。常规词与首音节单字各自预选，避免大量前缀词挤掉单字。
 
+use super::bucket::Bucket;
 use crate::engine::MAX_CANDIDATES;
-use crate::ranking::{PreselectKey, Scored};
+use crate::ranking::Scored;
 
-/// 九宫格流式查词单桶压缩阈值：达到该条数即原地按 `PreselectKey` 压回目标容量，
-/// 避免单键大前缀（如 `9` 覆盖 `w/x/y/z` 数十万词条）分配数十 MB 临时堆触发 iOS `.appex` Jetsam。
-const NINE_KEY_COMPACT_AT: usize = 2048;
-
-/// 九宫格流式查词收集器：按多音节规则边遍历边分流常规词与首音节单字，
-/// 并复用同一 `scratch` 缓冲原地预选，内存上界恒定在 ~200 KB 内。
 pub(super) struct NineKeyCollector<'a> {
-    scored: Vec<Scored<'a>>,
-    singles: Vec<Scored<'a>>,
-    scratch: Vec<(PreselectKey, Scored<'a>)>,
+    scored: Bucket<'a>,
+    singles: Bucket<'a>,
     multi_syllable: bool,
     lattice_end: usize,
-    scored_keep: usize,
-    single_keep: usize,
 }
 
 impl<'a> NineKeyCollector<'a> {
     pub(super) fn new(multi_syllable: bool, lattice_end: usize, single_limit: usize) -> Self {
         Self {
-            scored: Vec::new(),
-            singles: Vec::new(),
-            scratch: Vec::new(),
+            scored: Bucket::new(MAX_CANDIDATES),
+            singles: Bucket::new(single_limit),
             multi_syllable,
             lattice_end,
-            scored_keep: MAX_CANDIDATES.saturating_mul(2),
-            single_keep: single_limit.saturating_mul(2),
         }
     }
 
@@ -38,39 +27,89 @@ impl<'a> NineKeyCollector<'a> {
             && item.hit.text.chars().count() == 1
         {
             self.singles.push(item);
-            if self.singles.len() >= NINE_KEY_COMPACT_AT {
-                compact_bucket(&mut self.singles, &mut self.scratch, self.single_keep);
-            }
         } else {
             self.scored.push(item);
-            if self.scored.len() >= NINE_KEY_COMPACT_AT {
-                compact_bucket(&mut self.scored, &mut self.scratch, self.scored_keep);
-            }
         }
     }
 
-    pub(super) fn finish(mut self) -> (Vec<Scored<'a>>, Vec<Scored<'a>>) {
-        if self.scored.len() > self.scored_keep.saturating_mul(2) {
-            compact_bucket(&mut self.scored, &mut self.scratch, self.scored_keep);
-        }
-        if self.singles.len() > self.single_keep.saturating_mul(2) {
-            compact_bucket(&mut self.singles, &mut self.scratch, self.single_keep);
-        }
-        (self.scored, self.singles)
+    pub(super) fn finish(self) -> (Vec<Scored<'a>>, Vec<Scored<'a>>) {
+        (self.scored.finish(), self.singles.finish())
     }
 }
 
-fn compact_bucket<'a>(
-    items: &mut Vec<Scored<'a>>,
-    scratch: &mut Vec<(PreselectKey, Scored<'a>)>,
-    keep: usize,
-) {
-    if items.len() <= keep {
-        return;
+#[cfg(test)]
+mod tests {
+    use super::super::bucket::COMPACT_AT;
+    use super::{MAX_CANDIDATES, NineKeyCollector, Scored};
+    use crate::ranking::FIRST_SYLLABLE_CHARS_KEPT;
+    use qingjian_dictionary::Match;
+
+    // 原先每批从头计算全部预选键。除了入选集合，还要核对同分项的先后顺序。
+    fn reference(items: &mut Vec<Scored<'static>>, keep: usize) {
+        let mut keyed: Vec<_> = items
+            .drain(..)
+            .map(|item| (item.preselect_key(), item))
+            .collect();
+        keyed.select_nth_unstable_by(keep, |a, b| b.0.cmp(&a.0));
+        items.extend(keyed.into_iter().take(keep).map(|(_, item)| item));
     }
-    scratch.clear();
-    scratch.extend(items.drain(..).map(|item| (item.preselect_key(), item)));
-    scratch.select_nth_unstable_by(keep, |a, b| b.0.cmp(&a.0));
-    scratch.truncate(keep);
-    items.extend(scratch.drain(..).map(|(_, item)| item));
+
+    #[test]
+    fn repeated_compaction_preserves_ties_and_tail_order_in_both_buckets() {
+        let single = FIRST_SYLLABLE_CHARS_KEPT;
+        let at = COMPACT_AT;
+        for count in [
+            0,
+            1,
+            single * 4,
+            single * 4 + 1,
+            at - 1,
+            at,
+            at + 1,
+            at + MAX_CANDIDATES * 2,
+            50_003,
+        ] {
+            let mut collector = NineKeyCollector::new(true, 5, single);
+            let mut words = Vec::new();
+            let mut chars = Vec::new();
+            for i in 0..count {
+                for (bucket, keep, text, coverage) in [
+                    (&mut words, MAX_CANDIDATES * 2, ["明天", "明年"][i % 2], 5),
+                    (&mut chars, single * 2, ["明", "名"][i % 2], 3),
+                ] {
+                    let item = Scored {
+                        hit: Match {
+                            text,
+                            pinyin: "ming",
+                            frequency: (i % 13) as u32,
+                            reading_total: 0,
+                            tones: Default::default(),
+                            secondary: false,
+                            exact: true,
+                        },
+                        full_last: true,
+                        coverage,
+                        abbreviated: 0,
+                        weight: (i % 7) as u32,
+                        penalty: if i.is_multiple_of(5) { 0.25 } else { 0.0 },
+                        tone_cost: 0,
+                        split: false,
+                    };
+                    collector.push(item);
+                    bucket.push(item);
+                    if bucket.len() == at {
+                        reference(bucket, keep);
+                    }
+                }
+            }
+            for (items, keep) in [(&mut words, MAX_CANDIDATES * 2), (&mut chars, single * 2)] {
+                if items.len() > keep * 2 {
+                    reference(items, keep);
+                }
+            }
+            let (actual_words, actual_chars) = collector.finish();
+            assert_eq!(actual_words, words);
+            assert_eq!(actual_chars, chars);
+        }
+    }
 }

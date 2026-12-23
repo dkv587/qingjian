@@ -291,16 +291,28 @@ impl Engine {
             forgotten.learning |= self.learner.forget_pair(&pair[0].text, &pair[1].text);
         }
         if !forgotten.is_nothing() {
-            self.forget_span_cache();
-            *self.correction_cache.borrow_mut() = None;
-            if self.chain.mentions(&candidate.text) {
-                self.chain.reset();
-            }
-            self.recent_commits.retain(|c| c.text != candidate.text);
-            self.recent_picks.forget(&candidate.text);
-            tracing::debug!(text = %candidate.text, ?forgotten, "删除候选");
+            self.habits_changed(&candidate.text);
+            tracing::debug!(?forgotten, "forgot candidate");
         }
         forgotten
+    }
+
+    /// 设置页直接增删过个人词汇，旧选择和缓存不能重新影响候选。
+    pub fn habits_changed(&mut self, word: &str) {
+        self.forget_span_cache();
+        *self.correction_cache.borrow_mut() = None;
+        self.invalidate_choice_snapshot();
+        self.recent_commits
+            .retain(|c| c.text != word && c.mixed.as_ref().is_none_or(|m| m.text != word));
+        for c in &mut self.recent_commits {
+            if c.skipped.as_ref().is_some_and(|s| s.text == word) {
+                c.skipped = None;
+            }
+        }
+        self.recent_picks.forget(word);
+        if self.chain.mentions(word) {
+            self.chain.reset();
+        }
     }
 
     /// 把学习数据与输入日志落盘。壳在停用输入法时调，激活期间也可以定时调（进程被杀时少丢）：

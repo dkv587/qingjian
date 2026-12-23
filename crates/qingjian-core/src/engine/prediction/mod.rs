@@ -531,7 +531,7 @@ impl Engine {
         let restored = self.traditional.restore(text);
         let text = restored.as_deref().unwrap_or(text);
         let (_, input) = self.whole_scope();
-        self.apply_retraction(&input, "", text);
+        self.apply_retraction(&input, "", text, &[]);
         self.recording.clear();
         let keys = self.composition.scope().to_owned();
         let log_id = self.log_commit(&keys, text, source);
@@ -596,6 +596,10 @@ impl Engine {
             tail: traditional_text.chars().last(),
             english_tail: crate::spacing::trailing_spaced_word(&traditional_text)
                 .map(str::to_owned),
+            syllables: Vec::new(),
+            retry_keys: None,
+            mixed: None,
+            skipped: None,
             input,
             chosen: None,
             choice: None,

@@ -28,7 +28,7 @@ At the top:
 | File | Contents | Includes what you typed |
 |---|---|---|
 | `user.tsv` | How many times each word was picked | Words you picked |
-| `user-words.tsv` | Words you created and AI candidates you picked | Words you picked |
+| `user-words.tsv` | Words you created, automatically formed phrases and selected AI candidates. Unconfirmed automatic phrases have `auto` in the fourth column. | Selected or combined words and their pinyin |
 | `user-code-words.tsv` | Automatic code phrases by scheme (scheme key, word, code) | Consecutive words and codes |
 | `user-choices.tsv` | Words picked for a given stretch of pinyin | Pinyin and words you picked |
 | `user-demoted.tsv` | Words demoted from the candidate right-click menu (which letters, which word, how many times) | Pinyin and words |

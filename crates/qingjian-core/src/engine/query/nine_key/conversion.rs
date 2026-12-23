@@ -14,31 +14,37 @@ use crate::sentence::{self, Conversion, LatticeEdge, SearchInput, SentenceWord};
 const LATTICE_BEAM_WIDTH: usize = 16;
 
 impl Engine {
-    /// 整句：在字节偏移 DAG 上做一次统一 Viterbi；规则同全拼（至少两个音节、路径不止一个词、没有占位音节）。
-    pub(super) fn nine_key_sentence(
+    pub(super) fn nine_key_sentences(
         &self,
         keys: &str,
         lattice: &Lattice,
         items: &[Candidate],
-    ) -> Option<Candidate> {
-        let conversion = self.convert_nine_key(keys, lattice)?;
-        if conversion.word_count() < 2 || conversion.has_placeholder() {
-            return None;
-        }
-        if items
-            .iter()
-            .any(|c| c.text == conversion.text && c.syllables == conversion.syllables)
+    ) -> Vec<Candidate> {
+        let paths = self.convert_nine_key(keys, lattice);
+        let duplicate = |p: &Conversion| {
+            items
+                .iter()
+                .any(|item| item.text == p.text && item.syllables == p.syllables)
+        };
+        if paths
+            .first()
+            .is_none_or(|c| c.word_count() < 2 || c.has_placeholder() || duplicate(c))
         {
-            return None;
+            return Vec::new();
         }
-        Some(Candidate {
-            text: conversion.text,
-            kind: CandidateKind::Sentence,
-            syllables: conversion.syllables,
-            reading: None,
-            translation: None,
-            aux_code: None,
-        })
+        paths
+            .into_iter()
+            .enumerate()
+            .filter(|(i, p)| *i == 0 || !duplicate(p))
+            .map(|(_, path)| Candidate {
+                text: path.text,
+                kind: CandidateKind::Sentence,
+                syllables: path.syllables,
+                reading: None,
+                translation: None,
+                aux_code: None,
+            })
+            .collect()
     }
 
     /// 在字节偏移 DAG 上做一次统一整句转换；上屏时重算词序列也走这里。
@@ -46,9 +52,9 @@ impl Engine {
     /// 末尾位置若本身已是完整音节（如 `7426` → `piao / qian / shan`），整句按精确完整音节查，
     /// 不再借末尾前缀展开成更长音节（避免 `退票` → `腿上`、`收藏里` → `收藏夹`、`渠道` → `入党`）；
     /// 词级查词仍走末尾前缀，保证半截输入的补全候选照常出现。
-    fn convert_nine_key(&self, keys: &str, lattice: &Lattice) -> Option<Conversion> {
+    fn convert_nine_key(&self, keys: &str, lattice: &Lattice) -> Vec<Conversion> {
         if !lattice.has_multi_syllable_path() {
-            return None;
+            return Vec::new();
         }
         let end = lattice.end();
         let table = self.nine_key_table();
@@ -107,12 +113,37 @@ impl Engine {
                         .collect()
                 })
                 .collect();
-            return sentence::convert_lattice(
+            let plain = self.plain_nine_input(keys) && lattice.end() == keys.len();
+            let context = plain.then(|| self.nine_context()).flatten();
+            // 已经上屏的前文能补足短句的线索，三音节接续也可以提供备选。
+            let min_syllables = if context.is_some() { 3 } else { 4 };
+            let emit = |start: usize, word: &str, _: &[String]| {
+                if start == 0
+                    && let Some(ctx) = context.as_ref()
+                {
+                    return ctx.initial_bonus(word);
+                }
+                0.0
+            };
+            let input = input.with_emission(&emit);
+            let mut paths = sentence::sentence_paths(
                 &input,
                 &graph,
                 beam,
                 &mut self.span_cache.borrow_mut(),
+                |path| {
+                    plain
+                        && !self.language_model.is_empty()
+                        && path.syllables.len() >= min_syllables
+                        && path.word_count() >= 2
+                        && !path.has_placeholder()
+                        && self.matches_reading(keys, &path.syllables)
+                },
             );
+            if paths.len() > 1 {
+                self.order_nine_sentences(keys, &mut paths, context.as_ref());
+            }
+            return paths;
         }
         // 开模糊音时按边拆成「原样（代价 0）」与「模糊新增（代价 FUZZY_PENALTY）」两条平行边，
         // 各自满足词库多写法契约且不污染格子缓存。
@@ -176,7 +207,7 @@ impl Engine {
                     .collect()
             })
             .collect();
-        sentence::convert_lattice(&input, &graph, beam, &mut self.span_cache.borrow_mut())
+        sentence::convert_lattice_paths(&input, &graph, beam, 1, &mut self.span_cache.borrow_mut())
     }
 
     /// 九宫格缓冲区的整句词序列（文本对得上才算）。
@@ -186,7 +217,9 @@ impl Engine {
     ) -> Option<Vec<SentenceWord>> {
         let keys = self.composition.scope();
         let (lattice, _) = nine_key::lattice_with_table(keys, self.nine_key_table());
-        let conversion = self.convert_nine_key(keys, &lattice)?;
-        (conversion.text == candidate.text).then_some(conversion.words)
+        self.convert_nine_key(keys, &lattice)
+            .into_iter()
+            .find(|p| p.text == candidate.text && p.syllables == candidate.syllables)
+            .map(|p| p.words)
     }
 }

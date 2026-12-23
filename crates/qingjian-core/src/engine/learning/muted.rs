@@ -80,6 +80,18 @@ impl Learner for MutedLearner {
         self.inner.choice_weight(input, text)
     }
 
+    fn mixed_choice(&self, key: &str) -> Option<(&str, u32)> {
+        if self.muted() {
+            None
+        } else {
+            self.inner.mixed_choice(key)
+        }
+    }
+
+    fn has_choices(&self) -> bool {
+        self.inner.has_choices()
+    }
+
     fn has_choices_for(&self, input: &str) -> bool {
         self.inner.has_choices_for(input)
     }
@@ -110,6 +122,30 @@ impl Learner for MutedLearner {
         if !self.muted() {
             self.inner.unrecord_transition(context, word, times);
         }
+    }
+
+    fn reduce_choice(&mut self, input: &str, text: &str) -> u32 {
+        if self.muted() {
+            0
+        } else {
+            self.inner.reduce_choice(input, text)
+        }
+    }
+
+    fn restore_choice(&mut self, input: &str, text: &str, amount: u32) {
+        if !self.muted() {
+            self.inner.restore_choice(input, text, amount);
+        }
+    }
+
+    fn learn_auto_word(&mut self, text: &str, syllables: &[String]) {
+        if !self.muted() {
+            self.inner.learn_auto_word(text, syllables);
+        }
+    }
+
+    fn is_auto_user_word(&self, text: &str) -> bool {
+        self.inner.is_auto_user_word(text)
     }
 
     fn learn_word(&mut self, text: &str, syllables: &[String]) {

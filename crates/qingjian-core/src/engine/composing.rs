@@ -247,6 +247,7 @@ impl Engine {
         self.backspace_emptied = false;
         let removed = self.backspace_inner();
         if removed && self.composition.is_empty() {
+            self.cancel_retry();
             self.backspace_emptied = true;
         }
         if removed {
@@ -303,6 +304,7 @@ impl Engine {
     }
 
     pub fn clear(&mut self) {
+        self.cancel_retry();
         self.retract_held_learning();
         self.composition.clear();
         self.held.clear();
@@ -584,8 +586,10 @@ impl Engine {
     }
 
     /// 是否处在表达式模式（缓冲区以表达式键、缺省 `v` 开头）。此时壳应把数字和运算符也交给 [`Self::push`]，而不是当选词键。
+    /// 英文模式下模式键是普通字母。
     pub fn expression_mode(&self) -> bool {
-        !self.has_custom_phrase()
+        !self.english_mode
+            && !self.has_custom_phrase()
             && self
                 .modes()
                 .is_expression(self.composition.text(), self.zhuyin)
@@ -628,8 +632,10 @@ impl Engine {
     }
 
     /// 是否处在问字模式（缓冲区以问字键、缺省 `u`，或 `?` 开头）：拼音问题由云端答，十六进制码点本地答。
+    /// 英文模式下模式键是普通字母（`un` 是 under 的开头）；英文模式里用 `?` 问字时，壳先 [`Self::set_english_mode`]`(false)` 再推入。
     pub fn question_mode(&self) -> bool {
-        !self.has_custom_phrase()
+        !self.english_mode
+            && !self.has_custom_phrase()
             && self
                 .modes()
                 .is_question(self.composition.text(), self.zhuyin)

@@ -36,7 +36,13 @@ impl Engine {
             return None;
         }
         self.chain.reset();
+        // 九键在下一次输入前才拿得到输入框确认的删除范围。只留最后一笔供校验，
+        // 此时不标记为已删除，普通编辑、点联想或换输入框不会撤销学习。
+        let pending = self.recent_commits.pop().filter(|c| {
+            self.nine_key && !self.learner.muted() && c.erased == 0 && !c.syllables.is_empty()
+        });
         self.recent_commits.clear();
+        self.recent_commits.extend(pending);
         let mut start = before.len();
         for (i, c) in before.char_indices().rev().take(MAX_FOLLOW_UP_CHARS) {
             if !crate::sentence::is_han(c) {

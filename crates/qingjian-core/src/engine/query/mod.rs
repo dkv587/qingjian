@@ -95,6 +95,7 @@ impl Engine {
         if let Some(pending_request) = self.rerank_choices(&mut query.candidates.items) {
             self.save_choice_snapshot(pending_request, &query);
         }
+        self.offer_mixed(&mut query.candidates.items);
         self.lift_contact(&mut query.candidates.items);
         trim_sentence_alternates(&mut query.candidates.items);
         // 降权放在重排、提联系人与整句截断之后：挪动格数与用户看到的候选顺序一致，不会被知意拉回首位

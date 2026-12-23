@@ -95,7 +95,7 @@ pub fn path_weight_bonus(count: u32, syllables: usize) -> f64 {
 pub fn rank(
     items: &mut Vec<Scored<'_>>,
     limit: usize,
-    context: impl Fn(&Scored<'_>) -> (u32, f64),
+    mut context: impl FnMut(&Scored<'_>) -> (u32, f64),
 ) {
     // 远超上限时先按结构键 + 词频线性选出前面一段：同一个词会被多种切分命中，多选一倍留给去重（结果仍可能略少于上限，无妨）
     let preselect = limit.saturating_mul(2);

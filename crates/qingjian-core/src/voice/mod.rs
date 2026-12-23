@@ -8,7 +8,10 @@ mod event;
 mod format;
 mod transcriber;
 
-pub use correction::{correct_dictation, valid_dictation_vocabulary};
+pub use correction::{
+    confirm_dictation_pair, correct_dictation, correct_personal_dictation, eligible_dictation_word,
+    valid_dictation_vocabulary,
+};
 pub use event::TranscriptEvent;
 pub use format::DictationOptions;
 pub use transcriber::{NoTranscriber, Transcriber};

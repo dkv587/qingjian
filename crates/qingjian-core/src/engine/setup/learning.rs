@@ -11,6 +11,11 @@ impl Engine {
         }
     }
 
+    /// 学习已开启且当前不是私密输入，才允许使用新的个性化功能。
+    pub fn can_learn(&self) -> bool {
+        !self.learner.muted()
+    }
+
     /// 五笔连续上屏组词；不改变拼音学习规则、已有词与词频学习。
     pub fn set_auto_phrase(&mut self, enabled: bool, max_chars: usize) {
         let max_chars = max_chars.clamp(2, 10);

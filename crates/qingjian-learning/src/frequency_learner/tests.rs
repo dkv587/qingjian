@@ -463,3 +463,102 @@ fn choices_generalize_by_reading_key() {
     // 与撤销无关的记录还在：意义 / 上面（两条键）/ 该
     assert_eq!(learner.choice_count(), 4);
 }
+
+#[test]
+fn only_marked_auto_words_decay_faster_and_choices_follow() {
+    let mut learner = FrequencyLearner::default();
+    learner.load_words("青简\tqing jian\t20\tauto\n青柬\tqing jian\t20\n");
+    for word in ["青简", "青柬"] {
+        for _ in 0..2 {
+            learner.record(&candidate(word));
+            learner.record_choice("qingjian", "", word);
+        }
+    }
+    assert_eq!(learner.choice_weight("qingjian", "青简"), 1);
+    learner.today.set(learner.today.get() + 14);
+    assert_eq!(learner.weight("青简"), 1);
+    assert_eq!(learner.choice_weight("qingjian", "青简"), 0);
+    assert_eq!(learner.weight("青柬"), 2);
+    assert_eq!(learner.choice_weight("qingjian", "青柬"), 2);
+    learner.set_decay_half_life(0.0);
+    assert_eq!(learner.weight("青简"), 2);
+    learner.learn_auto_word("青柬", &["qing".into(), "jian".into()]);
+    assert!(!learner.is_auto_user_word("青柬"));
+    learner.learn_word("青简", &["qing".into(), "jian".into()]);
+    assert!(!learner.is_auto_user_word("青简"));
+}
+
+#[test]
+fn automatic_word_survives_restart_habit_undo_and_promotion_retraction() {
+    let dir = std::env::temp_dir().join(format!("qingjian-auto-word-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("user.tsv");
+    let mut learner = FrequencyLearner::from_path(&path).unwrap();
+    let word = candidate("青简");
+    learner.learn_auto_word("青简", &["qing".into(), "jian".into()]);
+    learner.record(&word);
+    learner.record_choice("qingjian", "", "青简");
+    learner.flush();
+    let mut learner = FrequencyLearner::from_path(&path).unwrap();
+    assert!(learner.is_auto_user_word("青简"));
+    assert_eq!(learner.choice_weight("qingjian", "青简"), 0);
+    let undo = learner
+        .remove_habit(Habit::Word {
+            word: "青简".into(),
+            code: "qing jian".into(),
+        })
+        .unwrap();
+    assert!(!learner.is_auto_user_word("青简"));
+    learner.restore_habit(undo);
+    assert!(learner.is_auto_user_word("青简"));
+    learner.record(&word);
+    assert!(learner.is_auto_user_word("青简"));
+    learner.record(&word);
+    assert!(!learner.is_auto_user_word("青简"));
+    assert_eq!(
+        learner
+            .user_words()
+            .unwrap()
+            .entries()
+            .next()
+            .unwrap()
+            .frequency,
+        USER_WORD_FREQUENCY
+    );
+    learner.unrecord("青简");
+    assert!(learner.is_auto_user_word("青简"));
+    assert_eq!(
+        learner
+            .user_words()
+            .unwrap()
+            .entries()
+            .next()
+            .unwrap()
+            .frequency,
+        AUTO_USER_WORD_FREQUENCY
+    );
+    learner.record(&word);
+    learner.flush();
+    let learner = FrequencyLearner::from_path(&path).unwrap();
+    assert!(!learner.is_auto_user_word("青简"));
+    assert_eq!(learner.weight("青简"), 3);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reducing_choice_changes_only_one_reading_and_restores_exactly() {
+    let mut learner = FrequencyLearner::default();
+    for _ in 0..5 {
+        learner.record(&candidate("银行"));
+        learner.record_choice("yinhang", "", "银行");
+        learner.record_choice("yinxing", "", "银行");
+        learner.record_choice("yinhang", "", "引航");
+    }
+    let amount = learner.reduce_choice("yinhang", "银行");
+    assert_eq!(learner.choice_weight("yinhang", "银行"), 2);
+    assert_eq!(learner.choice_weight("yinxing", "银行"), 5);
+    assert_eq!(learner.choice_weight("yinhang", "引航"), 5);
+    assert_eq!(learner.weight("银行"), 5);
+    learner.restore_choice("yinhang", "银行", amount);
+    assert_eq!(learner.choice_weight("yinhang", "银行"), 5);
+}

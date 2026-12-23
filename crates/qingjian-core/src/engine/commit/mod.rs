@@ -13,14 +13,18 @@ mod buffer;
 mod chain;
 mod consumed;
 mod last;
+mod mixed;
 mod record;
 mod retraction;
 mod sentence_words;
+mod skipped;
 mod transition;
 
 pub(super) use chain::CommitChain;
 pub use last::LastCommit;
 pub(super) use last::{BufferPhrase, Choice};
+pub(super) use mixed::MixedPick;
+pub(super) use skipped::SkippedChoice;
 pub use transition::Transition;
 
 impl Engine {
@@ -250,7 +254,16 @@ impl Engine {
                 }
             }
         };
-        self.apply_retraction(&input, &reading, &candidate.text);
+        // 手机重选只有整段替换才可退回上次学习，选前缀后继续组句不算。
+        if consumed < self.composition.text().len() {
+            self.cancel_retry();
+        }
+        self.apply_retraction(&input, &reading, &candidate.text, &candidate.syllables);
+        let mixed = if used_sense.is_none() && consumed == self.composition.text().len() {
+            self.mixed_pick(candidate)
+        } else {
+            None
+        };
         self.recording.clear();
         for (typed, intended) in &typos {
             tracing::debug!(typed, intended, "Recorded accepted typo");
@@ -414,7 +427,7 @@ impl Engine {
             .iter()
             .all(|(text, _)| text.chars().count() > 1)
         {
-            self.finish_buffer(SENTENCE_WORD_MAX_CHARS)
+            self.finish_buffer_with(SENTENCE_WORD_MAX_CHARS, !picked_non_lead)
         } else {
             None
         };
@@ -426,6 +439,7 @@ impl Engine {
             CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
         );
         if !recorded_choice
+            && mixed.is_none()
             && picked_non_lead
             && !buffer_left
             && phrase.is_none()
@@ -468,10 +482,15 @@ impl Engine {
                 tail: text.chars().last(),
                 english_tail: crate::spacing::trailing_spaced_word(&text).map(str::to_owned),
                 input,
-                chosen: matches!(
-                    candidate.kind,
-                    CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
-                )
+                syllables: candidate.syllables.clone(),
+                retry_keys: None,
+                mixed: None,
+                skipped: None,
+                chosen: (!self.learner.muted()
+                    && matches!(
+                        candidate.kind,
+                        CandidateKind::Chinese | CandidateKind::Code | CandidateKind::Cloud
+                    ))
                 .then(|| candidate.text.clone()),
                 choice: recorded_choice.then(|| Choice {
                     reading: reading.clone(),
@@ -493,6 +512,11 @@ impl Engine {
                 .flatten();
             plain
         };
+        let mut commit = commit;
+        if let Some(pick) = mixed {
+            self.remember_mixed(&pick);
+            commit.mixed = Some(pick);
+        }
         self.remember_commit(commit);
         text
     }

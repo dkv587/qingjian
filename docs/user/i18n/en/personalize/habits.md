@@ -11,17 +11,20 @@ Qingjian remembers your typing habits so that words you use often rank higher. E
 - Words you've picked, and which word you picked for a given stretch of pinyin; a word picked by its full pinyin also counts as picked for its abbreviation (pick 屎山 for `shishan` and it comes first for `ss` too).
 - Which words you tend to type together, which sentence conversion adjusts to.
 - When you type a single syllable, the first page of single characters also looks at the word before the cursor: after 我, `ba` brings up 把 first; after 好, 吧 first. If you skip the first candidate and pick the same character three times in a row for a syllable, it comes first next time. With Zhiyi on, Zhiyi picks by the preceding text instead.
-- Words you've created: when you pick a stretch of pinyin in several steps (`shishan`: first 屎, then 山) and the result isn't in the dictionary, it's saved as one word right away, and next time it comes first for `shishan` and for the abbreviation `ss`; whole sentences work the same way (up to 20 characters): after picking 晓铭去了学校 piece by piece for `xiaomingqulexuexiao`, the same full pinyin or the sentence abbreviation `xmqlxx` brings it up first. A sentence picked in one go is also saved as a word when it's made of words of two or more characters, 6 characters or fewer in total, and not in the dictionary: pick 交易中心 for `jiaoyizhongxin` once, and next time `jyzx` brings it up first; if you delete it right away and pick something else instead, the word isn't kept. Two words picked one after the other across separate inputs are saved as one word after you've picked them a few times.
+- Words you build yourself. Pick 屎 and then 山 for `shishan`. If the combined word is new, Qingjian remembers it right away and prioritizes it for `shishan` and `ss`. This works for phrases of up to 20 characters.
+- Words formed automatically. When the first suggested sentence combines several words of at least two characters each, Qingjian can remember a new phrase of up to six characters with a lower initial weight. For example, 交易 and 中心 can form 交易中心. Words you often enter one after the other can also form a phrase.
 - AI candidates you've picked (recorded by the reading you typed).
 - English words you've committed as typed.
+- Mixed Chinese and English phrases shared by full pinyin and the nine-key layout. With learning and English candidates on, pick 部署 and then the suggestion `docker`. Type `bushudocker` or `28748362537` to find 部署docker. On Android, you can also switch to English before picking the suggestion. The new phrase usually appears after the first candidate and can move up with repeated use.
 - Spelling corrections you've accepted; see [Sentences, abbreviations and correction](../input/sentence.md#Remembering-habitual-typos).
 
 If you pick the wrong word, delete it and retype, that pick isn't remembered; see [Picked the wrong word](../getting-started/first-input.md#Picked-the-wrong-word).
 
 ## Slowly fading
 
-Pick counts cool off naturally over time: if you don't type a word for 90 days, its count is roughly halved, so old words make way for new ones and the candidates always follow your current habits.
-Cooling only affects ranking; the records themselves stay.
+By default, the ranking weight of an unused word halves after about 90 days. This includes words you built yourself and words saved by earlier versions. For a new phrase formed automatically, the weight halves after about 14 days. After three uses, including the first, the phrase follows the usual schedule.
+
+This change in weight only affects candidate order.
 
 ## Candidate right-click menu
 
@@ -38,6 +41,10 @@ While typing pinyin, right-click a candidate (on macOS you can also Control-clic
 
 The result is shown briefly beside the pinyin line (such as 已删除用户词「…」 "user word deleted") and disappears with the next key. While the menu is open, `Esc` only closes the menu.
 Available on Windows and macOS; not yet on Linux.
+
+## Managing individual entries on Android
+
+Open **Qingjian → Candidates → Manage typing habits** to search by word or input code. Delete a learned entry, adjust a pin, restore a lowered word or manage exact matches under Blocked. Undo at the top reverses your most recent change on this page. See [Android settings](../platforms/android-settings.md).
 
 ## Turning learning off and starting over
 

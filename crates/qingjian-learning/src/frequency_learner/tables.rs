@@ -1,6 +1,19 @@
 //! 各张表的路径、加载、保存与重建：用户词、按输入串的选择、个人英文词、个人敲错表、个人 n-gram。
 
-use super::*;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use foldhash::HashMap;
+use qingjian_core::storage::write_atomic;
+use qingjian_dictionary::{Dictionary, WordList};
+
+use super::decay::{self, Decay};
+use super::{
+    AUTO_USER_WORD_FREQUENCY, FrequencyLearner, USER_CHOICES_FILE, USER_ENGLISH_DAYS_FILE,
+    USER_ENGLISH_FILE, USER_NGRAM_FILE, USER_TYPOS_DAYS_FILE, USER_TYPOS_FILE, USER_WORD_FREQUENCY,
+    USER_WORDS_FILE, data_lines, parse_counted_pair,
+};
+use crate::error::LearningError;
 
 impl FrequencyLearner {
     /// 个人英文词表文件与词频文件同目录。
@@ -304,7 +317,8 @@ impl FrequencyLearner {
         Ok(())
     }
 
-    /// 从主词库同款 TSV 读用户词，返回跳过的坏行数。
+    /// 从 TSV 读用户词，返回跳过的坏行数；仅第 4 列显式标为 `auto` 时还原为低意图系统自动造词，
+    /// 3 列旧数据或用户手工编辑的低词频行一律视作高意图用户词，避免误降级。
     pub(super) fn load_words(&mut self, source: &str) -> usize {
         let mut skipped = 0;
         for line in data_lines(source) {
@@ -317,13 +331,20 @@ impl FrequencyLearner {
                 skipped += 1;
                 continue;
             }
+            let _freq = fields.next();
+            let tier = fields.next().map(str::trim);
             self.words.insert(text.to_owned(), pinyin.trim().to_owned());
+            if tier == Some("auto") {
+                self.auto_words.insert(text.to_owned());
+            } else {
+                self.auto_words.remove(text);
+            }
         }
         self.rebuild_words();
         skipped
     }
 
-    /// 用户词很少，每次变化整个重建小词库即可。
+    /// 用户词很少，每次变化整个重建小词库即可。高意图用户词与低意图系统自动造词按不同词频入库。
     pub(super) fn rebuild_words(&mut self) {
         if self.words.is_empty() {
             self.user_dictionary = None;
@@ -332,11 +353,18 @@ impl FrequencyLearner {
         let tsv: String = self
             .words
             .iter()
-            .map(|(text, pinyin)| format!("{text}\t{pinyin}\t{USER_WORD_FREQUENCY}\n"))
+            .map(|(text, pinyin)| {
+                let freq = if self.provisional(text) {
+                    AUTO_USER_WORD_FREQUENCY
+                } else {
+                    USER_WORD_FREQUENCY
+                };
+                format!("{text}\t{pinyin}\t{freq}\n")
+            })
             .collect();
         match Dictionary::parse(&tsv) {
             Ok(dictionary) => self.user_dictionary = Some(dictionary),
-            Err(error) => tracing::warn!(%error, "用户词库重建失败"),
+            Err(error) => tracing::warn!(%error, "failed to rebuild the user dictionary"),
         }
     }
 
@@ -346,9 +374,16 @@ impl FrequencyLearner {
 
     pub(super) fn save_words_to(&mut self, path: &Path) -> Result<(), LearningError> {
         write_atomic(path, |file| {
-            writeln!(file, "# 青简用户词：词\\t拼音\\t词频，与主词库同格式")?;
+            writeln!(
+                file,
+                "# 青简用户词：词\\t拼音\\t词频[\\tauto]，前 3 列与主词库同格式"
+            )?;
             for (text, pinyin) in &self.words {
-                writeln!(file, "{text}\t{pinyin}\t{USER_WORD_FREQUENCY}")?;
+                if self.provisional(text) {
+                    writeln!(file, "{text}\t{pinyin}\t{AUTO_USER_WORD_FREQUENCY}\tauto")?;
+                } else {
+                    writeln!(file, "{text}\t{pinyin}\t{USER_WORD_FREQUENCY}")?;
+                }
             }
             Ok(())
         })?;

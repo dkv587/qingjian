@@ -1,14 +1,19 @@
 //! 九宫格查询：数字串构造成字节偏移音节 DAG，词级查词与整句转换都在同一张 DAG 上走多写法查询。
 //! 设计见 `docs/design/nine-key.md`。
 
+mod bucket;
 mod collector;
+mod collocation;
 mod commit;
+mod context;
 mod conversion;
 mod display;
 mod english;
 mod fuzzy;
 mod interjection;
+mod phrases;
 mod pin;
+mod rank;
 
 pub(in crate::engine) use english::KeypadWordIndex;
 
@@ -16,8 +21,7 @@ use std::time::Instant;
 
 use qingjian_dictionary::{Match, SyllablePattern};
 
-use super::chinese_candidate;
-use crate::candidate::{Candidate, CandidateList};
+use crate::candidate::CandidateList;
 use crate::engine::query::nine_key::collector::NineKeyCollector;
 use crate::engine::{Engine, Learner, MAX_CANDIDATES, Query, Timings};
 use crate::nine_key::{self, Lattice};
@@ -47,38 +51,14 @@ impl Engine {
         if !lattice.is_empty() {
             self.score_lattice(keys, &lattice, &mut collector);
         }
-        let (mut scored, mut singles) = collector.finish();
+        let (scored, singles) = collector.finish();
         let lookup = start.elapsed();
 
         let start = Instant::now();
-        let log_total = (self.total_frequency() as f64).max(1.0).ln();
-        let context = |item: &Scored<'_>| {
-            let hit = &item.hit;
-            // 按输入串记的选择用候选自己的拼音当键，与全拼共用一份学习数据
-            let input: String = hit.syllables().collect();
-            let choice = self.learner.choice_weight(&input, hit.text);
-            (choice, self.word_log_prob(hit, log_total))
-        };
-        ranking::rank(&mut scored, MAX_CANDIDATES, context);
-        ranking::rank(&mut singles, single_limit, context);
-        scored.append(&mut singles);
-        let first_covers_all = scored
-            .first()
-            .is_some_and(|item| item.hit.exact && item.coverage == lattice.end());
-        let mut items: Vec<Candidate> = Vec::with_capacity(scored.len());
-        for item in &scored {
-            // 不同路径可能命中同一个词
-            if !items.iter().any(|c: &Candidate| {
-                c.text == item.hit.text
-                    && c.syllables
-                        .iter()
-                        .map(String::as_str)
-                        .eq(item.hit.syllables())
-            }) {
-                items.push(chinese_candidate(item, None));
-            }
-        }
-        if let Some(sentence) = self.nine_key_sentence(keys, &lattice, &items) {
+        let (mut items, first_covers_all) =
+            self.rank_nine_key_words(keys, tail.is_empty(), scored, singles, single_limit);
+        let mut sentences = self.nine_key_sentences(keys, &lattice, &items).into_iter();
+        if let Some(sentence) = sentences.next() {
             // 与全拼整句插入同一规则（见 `Engine::chosen_word_beats_sentence`）
             let word_first = first_covers_all
                 && items.first().is_some_and(|c| {
@@ -91,6 +71,10 @@ impl Engine {
                     self.chosen_word_beats_sentence(c, chosen, sentence_choice)
                 });
             items.insert(usize::from(word_first), sentence);
+            // 保留常用词和单字的入口，额外两条整句隔开摆放。
+            for (at, alternative) in [2, 4].into_iter().zip(sentences) {
+                items.insert(at.min(items.len()), alternative);
+            }
         }
         if let Some((at, candidate)) = self.nine_key_interjection(keys, best_shape.as_ref()) {
             items.retain(|c| c.text != candidate.text);

@@ -18,6 +18,7 @@ mod diverse;
 mod lattice;
 mod splice;
 
+pub(crate) use lattice::sentence_paths;
 pub use lattice::{
     LatticePath, convert_lattice, convert_lattice_paths, convert_lattice_paths_detailed,
 };

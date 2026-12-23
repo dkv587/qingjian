@@ -34,6 +34,18 @@ pub struct LastCommit {
     /// 消耗掉的那段拼音（按输入串记选择用的键）。
     pub input: String,
 
+    /// 这次上屏候选的音节；只删了尾部、接着补选同首字母的词时，用来对齐被删掉的那几个音节。
+    pub syllables: Vec<String>,
+
+    /// 手机明确确认删除的那次九键选词。仅下一次同码重选可撤销这笔学习。
+    pub retry_keys: Option<String>,
+
+    /// 本次记录的中英文组合，整段重选时一并退回。
+    pub(in crate::engine) mixed: Option<super::MixedPick>,
+
+    /// 改选前实际显示的首选，以及该次需要随撤销还原的偏好。
+    pub(in crate::engine) skipped: Option<super::SkippedChoice>,
+
     /// 记过一次选择次数（`Learner::record`）的词；整句上屏没有。
     pub chosen: Option<String>,
 
@@ -79,6 +91,10 @@ impl LastCommit {
             tail: text.chars().last(),
             english_tail: None,
             input: String::new(),
+            syllables: Vec::new(),
+            retry_keys: None,
+            mixed: None,
+            skipped: None,
             chosen: None,
             choice: None,
             transitions: Vec::new(),

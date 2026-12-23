@@ -31,6 +31,14 @@ pub(crate) fn homophones(ch: char) -> &'static [char] {
         .map_or(&[], Vec::as_slice)
 }
 
+/// 姓名中的多调字（宁）不一定读表中第一声调。两字主音节须相同，且至少共享一个声调。
+pub(crate) fn shared_tone(a: char, b: char) -> bool {
+    let (Some((left, first)), Some((right, other))) = (TABLE.get(&a), TABLE.get(&b)) else {
+        return false;
+    };
+    first.0 == other.0 && left[0].1 & right[0].1 != 0
+}
+
 fn parse(source: &'static str) -> Table {
     let mut table = Table::new();
     for line in source.lines() {

@@ -5,7 +5,7 @@ use crate::candidate::Candidate;
 use crate::sentence::{Context, UserNgram};
 
 /// 用户词频学习。
-pub trait Learner: Send {
+pub trait Learner: Send + std::any::Any {
     /// 用户上屏了某个候选。
     fn record(&mut self, candidate: &Candidate);
 
@@ -29,6 +29,16 @@ pub trait Learner: Send {
     /// `text` 在输入串 `input` 下被选过的次数（泛化在记录侧完成，查询只看字面键）；没记录返回 0。
     fn choice_weight(&self, _input: &str, _text: &str) -> u32 {
         0
+    }
+
+    /// 查专用的中英文组合键。由学习器直接查一行，无需遍历个人词库。
+    fn mixed_choice(&self, _key: &str) -> Option<(&str, u32)> {
+        None
+    }
+
+    /// 九键在同一轮查询中可能遇到很多读音。没有选择记录时，不必逐条拼出读音键。
+    fn has_choices(&self) -> bool {
+        true
     }
 
     /// 输入串 `input` 下是否存在任何选择记录：为假时热路径可跳过逐条 `choice_weight` 查询。
@@ -55,6 +65,24 @@ pub trait Learner: Send {
 
     /// 忘掉 `previous` 后面接 `word` 这一对转移（[`UserNgram::forget_pair`]）。返回是否真删了东西。
     fn forget_pair(&mut self, _previous: &str, _word: &str) -> bool {
+        false
+    }
+
+    /// 同一输入反复跳过已学首选时，只降低该输入下的排序偏好，返回实际扣除量。
+    fn reduce_choice(&mut self, _input: &str, _text: &str) -> u32 {
+        0
+    }
+
+    /// 撤回改选时补回原首选的排序偏好。
+    fn restore_choice(&mut self, _input: &str, _text: &str, _amount: u32) {}
+
+    /// 自动拼接的词先降低初始权重。没有分层词库的学习器沿用原有行为。
+    fn learn_auto_word(&mut self, text: &str, syllables: &[String]) {
+        self.learn_word(text, syllables);
+    }
+
+    /// 自动生成且尚未被多次选用的词。
+    fn is_auto_user_word(&self, _text: &str) -> bool {
         false
     }
 
@@ -153,6 +181,10 @@ impl Learner for NoLearner {
     }
 
     fn has_weights(&self) -> bool {
+        false
+    }
+
+    fn has_choices(&self) -> bool {
         false
     }
 

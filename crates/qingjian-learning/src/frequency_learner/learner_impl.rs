@@ -1,7 +1,9 @@
 //! `Learner` trait 的实现：Engine 上屏 / 撤销 / 删候选时调进来的记账。
 
 use super::decay::Decay;
-use super::{FrequencyLearner, MAX_CHOICE_ENTRIES, MAX_DEMOTION, RAW_MARK};
+use super::{
+    AUTO_WORD_PROMOTE_COUNT, FrequencyLearner, MAX_CHOICE_ENTRIES, MAX_DEMOTION, RAW_MARK,
+};
 use foldhash::HashMap;
 use qingjian_core::sentence::{Context, UserNgram};
 use qingjian_core::{Candidate, Forgotten, Learner};
@@ -52,18 +54,23 @@ impl Learner for FrequencyLearner {
     fn record(&mut self, candidate: &Candidate) {
         self.tick();
         let now = self.today.get();
-        self.counts
+        let entry = self
+            .counts
             .entry(candidate.text.clone())
-            .or_insert_with(|| Decay::from_parts(0, now))
-            .record(1, now);
+            .or_insert_with(|| Decay::from_parts(0, now));
+        entry.record(1, now);
+        if entry.count == AUTO_WORD_PROMOTE_COUNT && self.auto_words.contains(&candidate.text) {
+            self.words_dirty = true;
+            self.rebuild_words();
+        }
         self.dirty = true;
-        tracing::debug!(text = %candidate.text, "记录用户选择");
+        tracing::debug!("recorded user choice");
     }
 
     fn weight(&self, text: &str) -> u32 {
         self.counts
             .get(text)
-            .map_or(0, |entry| self.effective(entry))
+            .map_or(0, |entry| self.effective_word(text, entry))
     }
 
     fn has_weights(&self) -> bool {
@@ -87,7 +94,58 @@ impl Learner for FrequencyLearner {
     }
 
     fn choice_weight(&self, input: &str, text: &str) -> u32 {
-        lookup_choice(&self.choices, input, text)
+        let count = lookup_choice(&self.choices, input, text);
+        // 合成当次不是用户挑过该词。永久保留的按码计数也不能绕过词频衰减。
+        if count > 0 && self.provisional(text) {
+            count.min(self.weight(text).saturating_sub(1))
+        } else {
+            count
+        }
+    }
+
+    fn reduce_choice(&mut self, input: &str, text: &str) -> u32 {
+        let Some(row) = self.choices.get_mut(input) else {
+            return 0;
+        };
+        let Some(value) = row.get_mut(text) else {
+            return 0;
+        };
+        let before = *value;
+        *value /= 2;
+        if *value == 0 {
+            row.remove(text);
+            if row.is_empty() {
+                self.choices.remove(input);
+            }
+        }
+        self.choices_dirty = true;
+        before - before / 2
+    }
+
+    fn restore_choice(&mut self, input: &str, text: &str, amount: u32) {
+        if amount == 0 {
+            return;
+        }
+        let value = self
+            .choices
+            .entry(input.to_owned())
+            .or_default()
+            .entry(text.to_owned())
+            .or_default();
+        *value = value.saturating_add(amount);
+        self.choices_dirty = true;
+    }
+
+    fn mixed_choice(&self, key: &str) -> Option<(&str, u32)> {
+        self.choices
+            .get(key)?
+            .iter()
+            .max_by(|(a, x), (b, y)| x.cmp(y).then_with(|| b.cmp(a)))
+            .map(|(text, count)| (text.as_str(), *count))
+    }
+
+    fn has_choices(&self) -> bool {
+        !self.choices.is_empty()
     }
 
     fn has_choices_for(&self, input: &str) -> bool {
@@ -104,13 +162,17 @@ impl Learner for FrequencyLearner {
             entry.unrecord(1);
             if entry.count == 0 {
                 self.counts.remove(text);
+            } else if entry.count == AUTO_WORD_PROMOTE_COUNT - 1 && self.auto_words.contains(text) {
+                self.words_dirty = true;
+                self.rebuild_words();
             }
             self.dirty = true;
-            tracing::debug!(text, "撤销用户选择");
+            tracing::debug!("retracted user choice");
         }
     }
 
     fn unrecord_choice(&mut self, input: &str, reading: &str, text: &str) {
+        self.choices_dirty = true;
         remove_choice(&mut self.choices, input, text);
         if generalizes(input, reading) {
             remove_choice(&mut self.choices, reading, text);
@@ -137,12 +199,27 @@ impl Learner for FrequencyLearner {
             return;
         }
         let pinyin = syllables.join(" ");
-        if self.words.insert(text.to_owned(), pinyin) == Some(syllables.join(" ")) {
+        if !self.auto_words.remove(text) && self.words.get(text) == Some(&pinyin) {
             return;
         }
+        self.words.insert(text.to_owned(), pinyin);
         self.words_dirty = true;
         self.rebuild_words();
-        tracing::debug!(text, ?syllables, "记录用户词");
+        tracing::debug!("recorded personal word");
+    }
+
+    fn learn_auto_word(&mut self, text: &str, syllables: &[String]) {
+        if text.is_empty() || syllables.is_empty() || self.words.contains_key(text) {
+            return;
+        }
+        self.words.insert(text.to_owned(), syllables.join(" "));
+        self.auto_words.insert(text.to_owned());
+        self.words_dirty = true;
+        self.rebuild_words();
+    }
+
+    fn is_auto_user_word(&self, text: &str) -> bool {
+        self.provisional(text)
     }
 
     fn user_words(&self) -> Option<&Dictionary> {
@@ -242,6 +319,7 @@ impl Learner for FrequencyLearner {
             ..Forgotten::default()
         };
         if self.words.remove(text).is_some() {
+            self.auto_words.remove(text);
             forgotten.user_word = true;
             self.words_dirty = true;
             self.rebuild_words();
@@ -267,7 +345,7 @@ impl Learner for FrequencyLearner {
             forgotten.learning = true;
             self.ngram_dirty = true;
         }
-        tracing::debug!(text, ?forgotten, "删除词");
+        tracing::debug!(?forgotten, "forgot word");
         forgotten
     }
 

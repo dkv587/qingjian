@@ -140,6 +140,8 @@ For a character you can't read, type `u` followed by the pinyin of each componen
 
 ## Changing the prefix letters
 
+In English mode, `v` and `u` are ordinary letters. Typing `video` or `under` keeps you in English mode.
+
 `v` and `u` can be changed under 表达式 (Expression) and 问字 (Ask about a character) in 设置 → 快捷键 (Settings → Shortcuts). Only v, u and i are allowed (no pinyin syllable starts with them); picking a letter that's already in use swaps the two.
 
 With double pinyin and Wubi–pinyin mixed input, v / u / i are all code keys, so hold `Shift` instead: `Shift + V` followed by a calculation (`V1+2`), `Shift + U` followed by pinyin or a code point (`U4e00`), as in Sogou and Microsoft double pinyin. This only works before you've started typing pinyin; if you've changed the prefix letters, use the new letter with `Shift`.

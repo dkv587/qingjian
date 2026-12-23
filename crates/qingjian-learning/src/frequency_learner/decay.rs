@@ -30,7 +30,7 @@ pub fn mtime_day(path: &Path) -> u64 {
 }
 
 /// 一条会冷却的计数：值与最近一次使用的日期。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Decay {
     /// 累计次数（只被记录与撤销改动，衰减不写回它）。
     pub count: u32,

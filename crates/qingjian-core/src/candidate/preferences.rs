@@ -10,6 +10,62 @@ use crate::Engine;
 pub struct Preferences(BTreeMap<String, BTreeMap<String, i8>>);
 
 impl Preferences {
+    // 排序按「方案:输入码」保存。跨方案的精确屏蔽独立存一行，兼容旧备份。
+    pub const BLOCKED: &str = "blocked";
+
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str, i8)> {
+        self.0.iter().flat_map(|(scope, words)| {
+            words
+                .iter()
+                .map(move |(word, value)| (scope.as_str(), word.as_str(), *value))
+        })
+    }
+
+    pub fn blocked(&self, word: &str) -> bool {
+        self.0
+            .get(Self::BLOCKED)
+            .is_some_and(|words| words.contains_key(word))
+    }
+
+    /// 仅当指定条目还没有变化时才解除或恢复，避免撤销覆盖后来的操作。
+    pub fn change(&mut self, scope: &str, word: &str, from: i8, to: i8) -> bool {
+        if word.trim().is_empty()
+            || word.chars().any(char::is_control)
+            || (!scope.contains(':') && scope != Self::BLOCKED)
+            || (scope == Self::BLOCKED && ![0, -2].contains(&to))
+            || (scope != Self::BLOCKED && !(-1..=1).contains(&to))
+            || from == to
+        {
+            return false;
+        }
+        let row = self.0.get(scope);
+        if row.and_then(|r| r.get(word)).copied().unwrap_or_default() != from
+            || (to == 1 && row.is_some_and(|r| r.values().any(|v| *v == 1)))
+        {
+            return false;
+        }
+        let row = self.0.entry(scope.to_owned()).or_default();
+        if to == 0 {
+            row.remove(word);
+            if row.is_empty() {
+                self.0.remove(scope);
+            }
+        } else {
+            row.insert(word.to_owned(), to);
+        }
+        true
+    }
+
+    pub fn filter(&self, engine: &Engine, items: &mut Vec<Candidate>) {
+        if self.0.contains_key(Self::BLOCKED) {
+            items.retain(|c| {
+                matches!(c.kind, CandidateKind::Custom(_))
+                    || engine.is_contact(&c.text)
+                    || !self.blocked(&c.text)
+            });
+        }
+    }
+
     fn key(engine: &Engine) -> Option<String> {
         let code = engine.composition().scope();
         if code.is_empty() || code.len() > 128 || engine.english_mode() || engine.is_private() {

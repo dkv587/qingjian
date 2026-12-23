@@ -78,9 +78,93 @@ where
     W: Fn(&str) -> u32,
     C: Fn(usize, &str) -> f64,
 {
-    let end = graph.len();
-    if end == 0 || beam_width == 0 || k == 0 {
+    if k == 0 {
         return Vec::new();
+    }
+    let Some(Search {
+        nodes,
+        steps,
+        target,
+    }) = search(input, graph, beam_width, allow_placeholder, cache)
+    else {
+        return Vec::new();
+    };
+    let mut paths: Vec<LatticePath> = Vec::with_capacity(k.min(nodes[target].len()));
+    for index in 0..nodes[target].len() {
+        if paths.len() >= k {
+            break;
+        }
+        let conversion = backtrack(&nodes, target, index, input.model);
+        if !paths.iter().any(|p| p.conversion.text == conversion.text) {
+            let edges = backtrack_edges(&nodes, &steps, target, index);
+            paths.push(LatticePath {
+                conversion,
+                edges,
+                end: target,
+            });
+        }
+    }
+    paths
+}
+
+/// 九键普通候选。只对可完整上屏的长句回溯近邻路径，和首选共用一次词图搜索。
+pub(crate) fn sentence_paths<W, C>(
+    input: &SearchInput<'_, W, C>,
+    graph: &[Vec<LatticeEdge<'_>>],
+    beam_width: usize,
+    cache: &mut SpanCache,
+    expand: impl FnOnce(&Conversion) -> bool,
+) -> Vec<Conversion>
+where
+    W: Fn(&str) -> u32,
+    C: Fn(usize, &str) -> f64,
+{
+    let Some(Search { nodes, target, .. }) = search(input, graph, beam_width, true, cache) else {
+        return Vec::new();
+    };
+    let first = backtrack(&nodes, target, 0, input.model);
+    if !expand(&first) {
+        return vec![first];
+    }
+    let cutoff = first.score - 4.0;
+    let mut paths = vec![first];
+    for (index, node) in nodes[target].iter().enumerate().skip(1).take(7) {
+        if node.score < cutoff {
+            break;
+        }
+        paths.push(backtrack(&nodes, target, index, input.model));
+    }
+    // 末词去重会丢失中间的歧义。复用仍在束内的前半句，按前后两个词重新计分。
+    paths.extend(
+        super::splice::spliced(&nodes, target, 5, input.model, input.personal)
+            .into_iter()
+            .filter(|p| p.score >= cutoff),
+    );
+    paths
+}
+
+struct Search {
+    nodes: Vec<Vec<Node>>,
+
+    steps: Vec<Vec<Vec<(usize, usize)>>>,
+
+    target: usize,
+}
+
+fn search<W, C>(
+    input: &SearchInput<'_, W, C>,
+    graph: &[Vec<LatticeEdge<'_>>],
+    beam_width: usize,
+    allow_placeholder: bool,
+    cache: &mut SpanCache,
+) -> Option<Search>
+where
+    W: Fn(&str) -> u32,
+    C: Fn(usize, &str) -> f64,
+{
+    let end = graph.len();
+    if end == 0 || beam_width == 0 {
+        return None;
     }
     let total: f64 = input
         .dictionaries
@@ -186,25 +270,14 @@ where
             .unwrap_or(0)
     };
     if target == 0 {
-        return Vec::new();
+        return None;
     }
     prune_lattice(&mut nodes[target], &mut steps[target], beam_width);
-    let mut paths: Vec<LatticePath> = Vec::with_capacity(k.min(nodes[target].len()));
-    for index in 0..nodes[target].len() {
-        if paths.len() >= k {
-            break;
-        }
-        let conversion = backtrack(&nodes, target, index, input.model);
-        if !paths.iter().any(|p| p.conversion.text == conversion.text) {
-            let edges = backtrack_edges(&nodes, &steps, target, index);
-            paths.push(LatticePath {
-                conversion,
-                edges,
-                end: target,
-            });
-        }
-    }
-    paths
+    Some(Search {
+        nodes,
+        steps,
+        target,
+    })
 }
 
 struct ExpandContext<'ctx, 'g, 'b, W, C> {

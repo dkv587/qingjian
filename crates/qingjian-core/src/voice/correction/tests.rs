@@ -89,3 +89,56 @@ fn score_gate_only_for_contextual_changes() {
         "明天在说吧"
     );
 }
+
+#[test]
+fn personal_terms_need_cues_one_same_tone_substitution_and_no_conflict() {
+    let run = |s: &str, level, manual: &str, words: &str| {
+        super::correct_personal_dictation(s, level, manual, words, &NoLanguageModel)
+    };
+    assert_eq!(run("请联系张凝。", 2, "", "张宁"), "请联系张宁。");
+    assert_eq!(run("请联系张凝。", 1, "", "张宁"), "请联系张凝。");
+    assert_eq!(run("张凝在工作", 3, "", "张宁"), "张凝在工作");
+    assert_eq!(run("联系张凝", 3, "", "张宁\n章凝"), "联系张凝");
+    assert_eq!(run("联系张凝", 3, "", "张宁\n张凝"), "联系张凝");
+    assert_eq!(run("联系张凝", 3, "张凝=张明", "张宁\n张凝"), "联系张明");
+    assert_eq!(run("联系张凝", 3, "张凝", "张宁"), "联系张凝");
+    assert_eq!(run("请打开清简云", 2, "", "青简云"), "请打开青简云");
+    assert_eq!(run("请打开清简云", 3, "", "青柬云"), "请打开清简云");
+    assert_eq!(run("请打开清简云", 3, "", "请打开青简云"), "请打开清简云");
+    assert_eq!(run("没问提", 2, "", "没问提"), "没问提");
+    assert_eq!(
+        run("联系张凝，12月8号10:30 API", 2, "", "张宁"),
+        "联系张宁，12月8号10:30 API"
+    );
+    assert_eq!(run("联系张凝", 0, "", "张宁"), "联系张凝");
+}
+
+#[test]
+fn confirmation_stores_only_a_safe_pair_and_respects_existing_rules() {
+    use super::confirm_dictation_pair;
+    let words = confirm_dictation_pair("青简", "张凝", "张宁").unwrap();
+    assert_eq!(words, "青简，张凝=张宁");
+    assert_eq!(
+        confirm_dictation_pair(&words, "张凝", "张宁").as_ref(),
+        Some(&words)
+    );
+    assert_eq!(
+        correct_dictation("张凝在吗", 1, &words, &NoLanguageModel),
+        "张宁在吗"
+    );
+    for (from, to) in [
+        ("张凝", "张明"),
+        ("张宁", "张凝"),
+        ("张宁云", "张凝云"),
+        ("更新", "更新张凝"),
+        ("青简", "清简"),
+        ("今日", "明日"),
+        ("张三", "张四"),
+        ("张凝,姓名", "张宁"),
+        ("张凝", "张宁=其他"),
+        ("123", "456"),
+        ("请联系刚才的那个朋友", "张宁"),
+    ] {
+        assert!(confirm_dictation_pair(&words, from, to).is_none());
+    }
+}

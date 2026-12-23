@@ -5,6 +5,18 @@ use crate::engine::keys::choice_key;
 use crate::engine::{ABBREVIATION_CHOICE_PREFIX, Engine};
 
 impl Engine {
+    /// 判断整段读音是否逐键对齐。九键已定音的部分是字母，其余是并键码。
+    pub(in crate::engine) fn matches_reading(&self, keys: &str, syllables: &[String]) -> bool {
+        let mut keys = keys.chars().filter(|&c| c != '\'');
+        for letter in syllables.iter().flat_map(|s| s.chars()) {
+            let Some(key) = keys.next() else { return false };
+            if letter != key && !(self.nine_key && self.keypad().code_of(letter) == Some(key)) {
+                return false;
+            }
+        }
+        keys.next().is_none()
+    }
+
     /// 这个候选上屏算接受了哪些音节级敲错：词图里靠敲错变体对上的音节，加上整段纠错落在的那个音节（吃到了编辑处才算）。
     /// 双拼不记（键与全拼对不上）。
     pub(in crate::engine) fn accepted_typos(&self, candidate: &Candidate) -> Vec<(String, String)> {

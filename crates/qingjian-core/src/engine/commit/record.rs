@@ -76,14 +76,21 @@ impl Engine {
         if self.knows_word(&candidate) {
             return;
         }
-        tracing::debug!(text = %candidate.text, "自动造词");
-        self.learner
-            .learn_word(&candidate.text, &candidate.syllables);
+        if self.chain.same_buffer() {
+            self.learner
+                .learn_word(&candidate.text, &candidate.syllables);
+        } else {
+            self.learner
+                .learn_auto_word(&candidate.text, &candidate.syllables);
+        }
         self.learner.record(&candidate);
     }
 
-    /// 用户词（自造词、接受过的云端词）里有这个词（同音节）。
+    /// 需要额外排序保护的同音用户词。自动合成的词在确认前按正常得分竞争。
     pub(in crate::engine) fn is_user_word(&self, candidate: &Candidate) -> bool {
+        if self.learner.is_auto_user_word(&candidate.text) {
+            return false;
+        }
         let patterns: Vec<_> = candidate
             .syllables
             .iter()

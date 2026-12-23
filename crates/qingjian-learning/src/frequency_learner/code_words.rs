@@ -74,6 +74,23 @@ impl CodeWords {
         self.tables.get(scheme)
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = (&(String, String), &String)> {
+        self.words.iter()
+    }
+
+    pub fn remove(&mut self, scheme: &str, text: &str) -> bool {
+        if self
+            .words
+            .remove(&(scheme.to_owned(), text.to_owned()))
+            .is_none()
+        {
+            return false;
+        }
+        self.rebuild(scheme);
+        self.dirty = true;
+        true
+    }
+
     pub fn forget(&mut self, text: &str) -> bool {
         let schemes: Vec<_> = self
             .words

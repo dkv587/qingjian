@@ -1,6 +1,7 @@
 //! 离线听写的二次校对。只比较列出的易混词，不自由生成句子，也不改动数字、符号或拉丁字母。
 
 mod homophone;
+mod personal;
 mod rules;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,17 @@ pub fn correct_dictation(
     text: &str,
     level: u8,
     vocabulary: &str,
+    model: &dyn LanguageModel,
+) -> String {
+    correct_personal_dictation(text, level, vocabulary, "", model)
+}
+
+/// 个人词来自本地选择器的只读快照。手工替换和保护词优先，自动匹配不产生新的学习记录。
+pub fn correct_personal_dictation(
+    text: &str,
+    level: u8,
+    vocabulary: &str,
+    personal_words: &str,
     model: &dyn LanguageModel,
 ) -> String {
     if !(1..=3).contains(&level) || text.len() > 8192 {
@@ -35,6 +47,19 @@ pub fn correct_dictation(
             custom_match[i..i + term.len()].fill(true);
         }
     }
+    let personal: Vec<_> = personal_words
+        .lines()
+        .take(256)
+        .filter(|term| eligible_dictation_word(term))
+        .collect();
+    for word in &personal {
+        for (i, _) in text.match_indices(*word) {
+            if !custom_match[i..i + word.len()].contains(&true) {
+                protected[i..i + word.len()].fill(true);
+            }
+        }
+    }
+    let use_personal = !personal.is_empty() && level >= 2 && text.chars().count() <= 256;
     let expand = level == 3 && !model.is_empty() && text.chars().count() <= 96;
     let mut out = String::with_capacity(text.len());
     let mut end = 0;
@@ -58,6 +83,14 @@ pub fn correct_dictation(
                 rules::CLEAR.iter().copied().find(|(from, _)| {
                     eligible(from) && !custom_match[i..i + from.len()].contains(&true)
                 })
+            })
+            .or_else(|| {
+                if !use_personal {
+                    return None;
+                }
+                let (from, to) = personal::replacement(left, right, &personal, model)?;
+                (eligible(from) && !custom_match[i..i + from.len()].contains(&true))
+                    .then_some((from, to))
             })
             .or_else(|| {
                 if level < 2 || model.is_empty() || checks >= 16 {
@@ -129,6 +162,37 @@ fn sensitive(c: char) -> bool {
 
 fn safe_term(s: &str) -> bool {
     (2..=20).contains(&s.chars().count()) && s.chars().all(|c| is_han(c) && !sensitive(c))
+}
+
+/// 仅接受短汉字词，沿用听写中的数字、日期和金额保护。
+pub fn eligible_dictation_word(term: &str) -> bool {
+    term.len() <= 24 && safe_term(term) && term.chars().count() <= 6
+}
+
+/// 只把明确确认的一对短词加入已有规则。已保护的词或冲突规则需要先在词表中编辑。
+pub fn confirm_dictation_pair(vocabulary: &str, from: &str, to: &str) -> Option<String> {
+    if from == to
+        || !eligible_dictation_word(from)
+        || !eligible_dictation_word(to)
+        || !valid_dictation_vocabulary(vocabulary)
+    {
+        return None;
+    }
+    if entries(vocabulary).any(|pair| pair == (from, to)) {
+        return Some(vocabulary.into());
+    }
+    if entries(vocabulary)
+        .any(|(source, target)| from.contains(target) || (to.contains(source) && source != target))
+    {
+        return None;
+    }
+    let separator = if vocabulary.trim().is_empty() {
+        ""
+    } else {
+        "，"
+    };
+    let next = format!("{vocabulary}{separator}{from}={to}");
+    valid_dictation_vocabulary(&next).then_some(next)
 }
 
 /// 设置页保存前校验。允许单独写一个保护词，或指定“识别结果=正确写法”。

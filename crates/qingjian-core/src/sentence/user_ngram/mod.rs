@@ -1,3 +1,6 @@
+mod transitions;
+pub use transitions::WordTransitions;
+
 use foldhash::{HashMap, HashMapExt};
 
 use super::{Context, Interpolation, MAX_USER_TRANSITIONS, SENTENCE_START};

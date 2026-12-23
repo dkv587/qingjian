@@ -698,3 +698,26 @@ fn nine_key_backspace_does_not_unpin_letters_in_english_or_question_mode() {
     engine.backspace(false);
     assert_eq!(engine.composition().text(), "umum");
 }
+
+#[test]
+fn digit_frequency_hint_is_limited_to_whole_words_at_sentence_start() {
+    struct NearTie;
+    impl sentence::LanguageModel for NearTie {
+        fn log_prob(&self, _: Option<&str>, word: &str) -> Option<f64> {
+            match word {
+                "直到" => Some(-3.0),
+                "知道" => Some(-3.3),
+                _ => None,
+            }
+        }
+    }
+    let dict = Dictionary::parse("直到\tzhi dao\t10\n知道\tzhi dao\t1000\n我\two\t1000\n").unwrap();
+    let mut engine = Engine::new(dict).with_language_model(Box::new(NearTie));
+    engine.set_nine_key(true);
+    assert_eq!(texts_of(&query(&mut engine, "944326"))[0], "知道");
+    assert_eq!(texts_of(&query(&mut engine, "zhi'326"))[0], "直到");
+    assert_eq!(texts_of(&query(&mut engine, "94432"))[0], "直到");
+    let previous = query(&mut engine, "96");
+    engine.commit(&previous.candidates.items[0]);
+    assert_eq!(texts_of(&query(&mut engine, "944326"))[0], "直到");
+}
