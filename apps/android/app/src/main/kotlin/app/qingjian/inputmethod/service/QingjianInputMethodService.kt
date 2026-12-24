@@ -490,9 +490,7 @@ class QingjianInputMethodService :
     }
 
     override fun onKey(key: Key, repeat: Boolean) = composer.onKey(key, repeat).also { onTyping() }
-
     override fun onKeyChoice(text: String) = composer.onKeyChoice(text).also { onTyping() }
-
     override fun onLanguageChoice(index: Int) = composer.chooseLanguage(Language.entries[index])
 
     override fun onLanguageChanged() {
@@ -500,7 +498,9 @@ class QingjianInputMethodService :
         showKeyboard()
     }
 
-    override fun onCursorMove(steps: Int) = composer.moveCursor(steps)
+    override fun onCursorMove(steps: Int) {
+        if (!composer.composing) SpaceCursor.move(editor, currentInputConnection, selectionStart, selectionEnd, steps)
+    }
     override fun onSideItem(item: String) = composer.onSideItem(item)
     override fun onSelect(index: Int) = composer.select(index)
     override fun onMoveCaret(index: Int) = composer.moveCaret(index)

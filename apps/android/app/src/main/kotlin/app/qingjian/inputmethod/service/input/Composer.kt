@@ -14,7 +14,6 @@ import app.qingjian.inputmethod.keyboard.ShiftState
 import app.qingjian.inputmethod.keyboard.layout.Key
 import app.qingjian.inputmethod.keyboard.layout.KeyboardLayout
 import app.qingjian.inputmethod.settings.Settings
-import kotlin.math.abs
 
 /**
  * 输入逻辑：把键盘的键翻成 Engine 操作，把帧落到输入框（组句文本）上，再让 [Host] 重画。
@@ -195,7 +194,7 @@ class Composer(private val engine: Engine, private val host: Host) {
     /** 只有中文和日语的字母需要组句。 */
     private val composesLetters: Boolean get() = !directInput && !english
 
-    private val composing: Boolean get() = preedit.isNotEmpty()
+    internal val composing: Boolean get() = preedit.isNotEmpty()
 
     /** 组句处在算式（`v1+2`）或码点里，见 [Frame.expression]。 */
     private var expression = false
@@ -520,14 +519,6 @@ class Composer(private val engine: Engine, private val host: Host) {
                 commit(text)
             }
         }
-    }
-
-    /** 按住空格左右滑：不在组句时按方向键挪光标。 */
-    fun moveCursor(steps: Int) {
-        // 组句中不响应：落下拼音再挪会把没选的字母上屏；拼音里的光标靠点拼音行挪（[moveCaret]）
-        if (steps == 0 || composing) return
-        val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-        repeat(abs(steps)) { host.sendKey(code) }
     }
 
     private fun typeLetters(text: String) {
